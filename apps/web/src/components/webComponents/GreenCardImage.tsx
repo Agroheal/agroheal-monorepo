@@ -38,8 +38,13 @@ export const GreenCardImage = ({
     setDownloadError(false);
 
     try {
+      const svgClone = svgEl.cloneNode(true) as SVGSVGElement;
+      svgClone.setAttribute("width", String(CARD_WIDTH));
+      svgClone.setAttribute("height", String(CARD_HEIGHT));
+      svgClone.removeAttribute("class");
+
       const serializer = new XMLSerializer();
-      const svgString = serializer.serializeToString(svgEl);
+      const svgString = serializer.serializeToString(svgClone);
       const svgBlob = new Blob([svgString], {
         type: "image/svg+xml;charset=utf-8",
       });
@@ -66,24 +71,37 @@ export const GreenCardImage = ({
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
 
-      canvas.toBlob((blob) => {
-        if (!blob) {
-          setDownloadError(true);
-          return;
-        }
-        const downloadUrl = URL.createObjectURL(blob);
+      const safeName = (fileName || memberId || "agroheal-greencard").replace(
+        /[^a-z0-9-_]+/gi,
+        "-"
+      );
+
+      const triggerDownload = (href: string, revokeAfter = false) => {
         const link = document.createElement("a");
-        link.href = downloadUrl;
-        const safeName = (fileName || memberId || "agroheal-greencard").replace(
-          /[^a-z0-9-_]+/gi,
-          "-"
-        );
+        link.href = href;
         link.download = `${safeName}.png`;
+        link.style.display = "none";
+        document.body.appendChild(link);
         link.click();
-        URL.revokeObjectURL(downloadUrl);
+        document.body.removeChild(link);
+        if (revokeAfter) {
+          setTimeout(() => URL.revokeObjectURL(href), 1000);
+        }
         setDownloadSuccess(true);
         setTimeout(() => setDownloadSuccess(false), 3000);
-      }, "image/png");
+      };
+
+      await new Promise<void>((resolve) => {
+        canvas.toBlob((blob) => {
+          if (blob) {
+            const downloadUrl = URL.createObjectURL(blob);
+            triggerDownload(downloadUrl, true);
+          } else {
+            triggerDownload(canvas.toDataURL("image/png"), false);
+          }
+          resolve();
+        }, "image/png");
+      });
     } catch (err) {
       console.error("Failed to export Green Card PNG:", err);
       setDownloadError(true);

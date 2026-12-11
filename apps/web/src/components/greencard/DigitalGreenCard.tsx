@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import QRCode from "react-qr-code";
+import { toPng } from "html-to-image";
 import {
   ShieldCheck,
   Download,
@@ -61,9 +62,11 @@ export const DigitalGreenCard: React.FC<DigitalGreenCardProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [viewMode, setViewMode] = useState<"3d" | "classic">("3d");
   const [showWalletModal, setShowWalletModal] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   // 3D Tilt & Specular Lighting state
   const cardRef = useRef<HTMLDivElement>(null);
+  const flatCardRef = useRef<HTMLDivElement>(null);
   const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0 });
   const [glare, setGlare] = useState({ x: 50, y: 50, opacity: 0 });
 
@@ -134,6 +137,53 @@ export const DigitalGreenCard: React.FC<DigitalGreenCardProps> = ({
         title: "Copy Failed",
         description: "Could not copy verification link.",
       });
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    if (isDownloading) return;
+    setIsDownloading(true);
+    try {
+      if (viewMode !== "classic") {
+        setViewMode("classic");
+        await new Promise((resolve) => setTimeout(resolve, 140));
+      }
+
+      const targetEl = flatCardRef.current;
+      if (!targetEl) {
+        throw new Error("Card preview is not ready yet. Please try again.");
+      }
+
+      const dataUrl = await toPng(targetEl, {
+        pixelRatio: 2,
+        cacheBust: true,
+        skipFonts: true,
+      });
+
+      const safeName = (formattedId || "agroheal-greencard").replace(/[^a-z0-9-_]+/gi, "-");
+      const faceSuffix = isFlipped ? "back" : "front";
+      const link = document.createElement("a");
+      link.href = dataUrl;
+      link.download = `${safeName}-${faceSuffix}.png`;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      showToast({
+        variant: "success",
+        title: "Green Card Downloaded",
+        description: `Saved ${safeName}-${faceSuffix}.png`,
+      });
+    } catch (err: any) {
+      console.error("[DigitalGreenCard] PNG download failed:", err);
+      showToast({
+        variant: "error",
+        title: "Download Failed",
+        description: "Could not export card image. Please try again.",
+      });
+    } finally {
+      setIsDownloading(false);
     }
   };
 
@@ -586,6 +636,7 @@ export const DigitalGreenCard: React.FC<DigitalGreenCardProps> = ({
                 </div>
 
                 <div
+                  ref={flatCardRef}
                   onClick={() => setIsFlipped((f) => !f)}
                   className="relative w-full aspect-[1.586/1] max-w-[580px] mx-auto rounded-2xl sm:rounded-3xl cursor-pointer shadow-xl border border-amber-400/40 overflow-hidden"
                 >
@@ -642,11 +693,12 @@ export const DigitalGreenCard: React.FC<DigitalGreenCardProps> = ({
           <Button
             type="button"
             variant="outline"
-            onClick={() => setViewMode("classic")}
+            disabled={isDownloading}
+            onClick={handleDownloadPng}
             className="h-11 px-3.5 rounded-xl border-emerald-300 bg-emerald-100/60 hover:bg-emerald-200/70 text-emerald-900 font-semibold text-xs flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap cursor-pointer"
           >
             <Download className="w-4 h-4 text-emerald-800 shrink-0" />
-            <span>Download (2D)</span>
+            <span>{isDownloading ? "Downloading..." : "Download (2D)"}</span>
           </Button>
 
           {/* Add to Mobile Wallet */}
@@ -740,13 +792,8 @@ export const DigitalGreenCard: React.FC<DigitalGreenCardProps> = ({
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    setViewMode("classic");
                     setShowWalletModal(false);
-                    showToast({
-                      variant: "success",
-                      title: "Digital Pass Ready",
-                      description: "Switched to printable pass mode. Click 'Download Card' to save high-res pass.",
-                    });
+                    handleDownloadPng();
                   }}
                   className="h-8 text-xs font-semibold rounded-lg"
                 >
@@ -769,13 +816,8 @@ export const DigitalGreenCard: React.FC<DigitalGreenCardProps> = ({
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    setViewMode("classic");
                     setShowWalletModal(false);
-                    showToast({
-                      variant: "success",
-                      title: "Digital Pass Ready",
-                      description: "Switched to printable pass mode. Click 'Download Card' to save high-res pass.",
-                    });
+                    handleDownloadPng();
                   }}
                   className="h-8 text-xs font-semibold rounded-lg"
                 >
