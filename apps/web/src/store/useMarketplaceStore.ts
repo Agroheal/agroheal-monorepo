@@ -165,11 +165,18 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
         address: payload.address ?? null,
         updated_at: new Date().toISOString(),
       };
-      const { data, error } = await supabase
-        .from("marketplace_stalls")
-        .upsert(payload.id ? { id: payload.id, ...clean } : clean, { onConflict: "id" })
-        .select("*")
-        .single();
+      const { data, error } = payload.id
+        ? await supabase
+            .from("marketplace_stalls")
+            .update(clean)
+            .eq("id", payload.id)
+            .select("*")
+            .single()
+        : await supabase
+            .from("marketplace_stalls")
+            .insert(clean)
+            .select("*")
+            .single();
       if (error) throw error;
       set({ myStall: data as MarketplaceStall });
       return data as MarketplaceStall;
@@ -206,11 +213,18 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
         status: payload.status ?? "draft",
         updated_at: new Date().toISOString(),
       };
-      const { data, error } = await supabase
-        .from("marketplace_products")
-        .upsert(payload.id ? { id: payload.id, ...clean } : clean, { onConflict: "id" })
-        .select("*")
-        .single();
+      const { data, error } = payload.id
+        ? await supabase
+            .from("marketplace_products")
+            .update(clean)
+            .eq("id", payload.id)
+            .select("*")
+            .single()
+        : await supabase
+            .from("marketplace_products")
+            .insert(clean)
+            .select("*")
+            .single();
       if (error) throw error;
       await get().fetchMyProducts(payload.stall_id);
       return data as MarketplaceProduct;

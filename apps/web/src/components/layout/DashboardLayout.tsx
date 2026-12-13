@@ -104,6 +104,20 @@ const getNavGroups = (isLegacy = false): NavGroup[] => [
     ],
   },
   {
+    id: "marketplace",
+    label: "Marketplace",
+    path: "/dashboard/marketplace/orders",
+    icon: ShoppingBag,
+    subItems: [
+      { label: "Browse Marketplace", path: "/marketplace" },
+      { label: "My Cart", path: "/dashboard/marketplace/cart" },
+      { label: "My Orders", path: "/dashboard/marketplace/orders" },
+      { label: "Become a Producer", path: "/dashboard/marketplace/become-producer" },
+      { label: "My Stall", path: "/dashboard/marketplace/my-stall" },
+      { label: "NDC Console", path: "/dashboard/marketplace/ndc" },
+    ],
+  },
+  {
     id: "finances",
     label: "Wallet & Ledger",
     path: "/dashboard/transactions",
@@ -212,6 +226,24 @@ const getPageTitle = (currentPath: string): string => {
     currentPath === "/dashboard/consumer-network"
   ) {
     return "Consumer Network";
+  }
+  if (currentPath === "/dashboard/marketplace/cart") {
+    return "Marketplace · My Cart";
+  }
+  if (currentPath === "/dashboard/marketplace/orders") {
+    return "Marketplace · My Orders";
+  }
+  if (currentPath === "/dashboard/marketplace/become-producer") {
+    return "Marketplace · Become a Producer";
+  }
+  if (currentPath === "/dashboard/marketplace/my-stall") {
+    return "Marketplace · My Stall";
+  }
+  if (currentPath === "/dashboard/marketplace/ndc") {
+    return "Marketplace · NDC Console";
+  }
+  if (currentPath.startsWith("/marketplace")) {
+    return "Green Card Marketplace";
   }
   if (
     currentPath === "/dashboard/farm-operations/buy-slots" ||
@@ -342,6 +374,7 @@ const SidebarContent = ({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
     "farm-operations": true,
     network: true,
+    marketplace: true,
   }));
 
   // Auto-expand the active group when route changes

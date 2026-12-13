@@ -180,8 +180,9 @@ New routes inside the `AdminLayout` children + `navGroups` entries (with visibil
 - `/marketplace/ndc` — NDC centres CRUD (assign operators).
 
 **New code:** `pages/MarketplaceStallsPage.tsx`, `pages/MarketplaceProductsPage.tsx`,
-`pages/MarketplaceOrdersPage.tsx`, `pages/NdcCentresPage.tsx`, plus `components/admin/*` dialogs
-(`StallVerificationDialog`, `ProductModerationTable`, `EscrowReleaseDialog`, `NdcCentreDialog`).
+`pages/MarketplaceOrdersPage.tsx`, `pages/NdcCentresPage.tsx` (self-contained — each page owns its
+table, filters, and dialogs/forms). Routes wired in `main.tsx`; sidebar wired in
+`components/layout/AdminLayout.tsx` (`navGroups`).
 
 ### 5.6 Shared Package
 
@@ -225,25 +226,25 @@ New routes inside the `AdminLayout` children + `navGroups` entries (with visibil
 - [ ] Flutterwave webhook for `MKT_`-prefixed references (**deferred** — no Flutterwave webhook exists in-repo; client-triggered verify already idempotent. See §5.3 / §7).
 
 ### Phase 4 — Web: browse & producer
-- [ ] Public browse + product detail + stall pages.
-- [ ] Producer onboarding (`become-producer`) + `my-stall` management + standards uploads.
-- [ ] `useMarketplaceStore.ts` + `apiClient` marketplace methods.
+- [x] Public browse + product detail + stall pages (`page/website/marketplace/{MarketplaceBrowse,MarketplaceProductDetail,MarketplaceStallDetail}.tsx`).
+- [x] Producer onboarding (`dashboard/marketplace/BecomeProducer.tsx`) + `MyStall.tsx` management + standards uploads.
+- [x] `store/useMarketplaceStore.ts` + `apiClient.marketplace` methods.
 
 ### Phase 5 — Web: orders, escrow & NDC
-- [ ] Bulk-cart + checkout → escrow `HOLD`.
-- [ ] Buyer orders page with escrow status.
-- [ ] NDC Operator console (verify delivery → release escrow).
+- [x] Bulk-cart (`MarketplaceCart.tsx`) + checkout (`MarketplaceCheckout.tsx`) → escrow `HOLD`.
+- [x] Buyer orders page (`MarketplaceOrders.tsx`) with escrow status.
+- [x] NDC Operator console (`NdcConsole.tsx`, verify delivery → release escrow).
 
 ### Phase 6 — Admin oversight
-- [ ] Stall Verification page + tier assignment.
-- [ ] Product moderation.
-- [ ] Orders + escrow oversight (force release / refund).
-- [ ] NDC centres CRUD.
-- [ ] Wire routes + sidebar (`AdminLayout`) + role visibility.
+- [x] Stall Verification page (`MarketplaceStallsPage.tsx`) + tier assignment.
+- [x] Product moderation (`MarketplaceProductsPage.tsx`).
+- [x] Orders + escrow oversight (`MarketplaceOrdersPage.tsx`; force release / refund).
+- [x] NDC centres CRUD (`NdcCentresPage.tsx`).
+- [x] Wire routes + sidebar (`AdminLayout` `navGroups`) + role visibility; web routes wired in `routes/appRouter.tsx` + `DashboardLayout` nav.
 
 ### Phase 7 — Verification & docs
-- [ ] `npm run web:typecheck` and `npm run admin:typecheck` clean.
-- [ ] End-to-end escrow dry-run on a staging order.
+- [x] `npm run web:typecheck` and `npm run admin:typecheck` clean.
+- [ ] End-to-end escrow dry-run on a staging/local order.
 - [ ] Update `TODO.md` with marketplace milestone entries.
 
 ---
