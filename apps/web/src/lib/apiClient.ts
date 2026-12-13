@@ -794,6 +794,103 @@ export const apiClient = {
         method: "POST",
       }),
   },
+
+  /**
+   * Green Card Marketplace APIs (Supabase-native)
+   * Reads go through `supabase` directly; money movement goes through atomic
+   * Postgres RPCs and the `marketplace-verify-payment` Edge Function.
+   * See docs/MARKETPLACE.md §5.
+   */
+  marketplace: {
+    createOrder: async (params: {
+      buyerId: string;
+      stallId: string;
+      items: Array<{ product_id: string; quantity: number }>;
+      ndcId?: string | null;
+      deliveryFee?: number;
+    }) => {
+      const { data, error } = await supabase.rpc("marketplace_create_order", {
+        p_buyer_id: params.buyerId,
+        p_stall_id: params.stallId,
+        p_items: params.items,
+        p_ndc_id: params.ndcId ?? null,
+        p_delivery_fee: params.deliveryFee ?? 0,
+      });
+      if (error) throw new ApiError(error.message, 500, error);
+      return data as {
+        success: boolean;
+        message?: string;
+        order_id?: string;
+        order_number?: string;
+        subtotal?: number;
+        total?: number;
+        escrow_upfront?: number;
+      };
+    },
+
+    verifyUpfrontPayment: async (params: {
+      reference: string;
+      userId: string;
+      orderId: string;
+    }) => {
+      const { data, error } = await supabase.functions.invoke(
+        "marketplace-verify-payment",
+        { body: params },
+      );
+      if (error) throw new ApiError(error.message ?? "Payment verification failed", 500, error);
+      return data as {
+        success: boolean;
+        message?: string;
+        order_id?: string;
+        held?: number;
+      };
+    },
+
+    releaseEscrow: async (orderId: string, actorId: string) => {
+      const { data, error } = await supabase.rpc("marketplace_release_escrow", {
+        p_order_id: orderId,
+        p_actor_id: actorId,
+      });
+      if (error) throw new ApiError(error.message, 500, error);
+      return data as {
+        success: boolean;
+        message?: string;
+        status?: string;
+        released?: number;
+      };
+    },
+
+    refundEscrow: async (orderId: string, actorId: string, reason?: string) => {
+      const { data, error } = await supabase.rpc("marketplace_refund_escrow", {
+        p_order_id: orderId,
+        p_actor_id: actorId,
+        p_reason: reason ?? null,
+      });
+      if (error) throw new ApiError(error.message, 500, error);
+      return data as {
+        success: boolean;
+        message?: string;
+        status?: string;
+        refunded?: number;
+      };
+    },
+
+    setStallVerification: async (params: {
+      stallId: string;
+      actorId: string;
+      status: "pending" | "verified" | "rejected";
+      organicCertRef?: string | null;
+    }) => {
+      const { data, error } = await supabase.rpc("marketplace_set_stall_verification", {
+        p_stall_id: params.stallId,
+        p_actor_id: params.actorId,
+        p_status: params.status,
+        p_organic_cert_ref: params.organicCertRef ?? null,
+      });
+      if (error) throw new ApiError(error.message, 500, error);
+      return data as { success: boolean; message?: string; status?: string };
+    },
+  },
 };
 
 export default apiClient;

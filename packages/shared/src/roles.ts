@@ -10,6 +10,9 @@ export const UserRole = {
   COORDINATOR: "coordinator",
   SUPPORT: "support",
   MEMBER: "user",
+  // Marketplace participant roles (non-administrative)
+  PRODUCER: "producer",
+  NDC_OPERATOR: "ndc_operator",
 } as const;
 
 export type UserRole = (typeof UserRole)[keyof typeof UserRole];
@@ -36,6 +39,13 @@ export function parseUserRole(role?: string | null): UserRole {
       return UserRole.SUPPORT;
     case "coordinator":
       return UserRole.COORDINATOR;
+    case "producer":
+    case "farmer":
+    case "processor":
+      return UserRole.PRODUCER;
+    case "ndc_operator":
+    case "ndc":
+      return UserRole.NDC_OPERATOR;
     default:
       return UserRole.MEMBER;
   }
@@ -156,6 +166,9 @@ export const ROLE_HIERARCHY_RANK: Record<UserRole, number> = {
   [UserRole.COORDINATOR]: 2,
   [UserRole.SUPPORT]: 1,
   [UserRole.MEMBER]: 0,
+  // Participant roles sit alongside members (non-administrative tiers)
+  [UserRole.PRODUCER]: 0,
+  [UserRole.NDC_OPERATOR]: 0,
 };
 
 export type RoleCapability =
@@ -384,4 +397,25 @@ export function canManageSystemConfigs(role?: string | null, email?: string | nu
     return true;
   }
   return parseUserRole(role) === UserRole.SUPER_ADMIN;
+}
+
+/**
+ * Marketplace participant predicates.
+ * Producers list products; NDC Operators verify deliveries and trigger escrow release.
+ */
+export function isProducer(role?: string | null): boolean {
+  return parseUserRole(role) === UserRole.PRODUCER;
+}
+
+export function isNdcOperator(role?: string | null): boolean {
+  return parseUserRole(role) === UserRole.NDC_OPERATOR;
+}
+
+/**
+ * Checks if a user may oversee the Green Card Marketplace
+ * (verify stalls, moderate products, release/refund escrow).
+ * Platform admins and the super developer only.
+ */
+export function canManageMarketplace(role?: string | null, email?: string | null): boolean {
+  return isPlatformAdmin(role, email);
 }

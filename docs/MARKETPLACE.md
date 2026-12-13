@@ -1,0 +1,278 @@
+# Green Card Marketplace — Build Plan & Progress Tracker
+
+> A Producer–Consumer superstructure connecting farmers, processors and consumers.
+>
+> **Status legend:** `[x]` done · `[~]` in progress · `[ ]` pending
+
+---
+
+## Table of Contents
+
+- [1. Overview](#1-overview)
+- [2. Source of Truth & Locked Decisions](#2-source-of-truth--locked-decisions)
+- [3. Reusable Infrastructure Already in the Repo](#3-reusable-infrastructure-already-in-the-repo)
+- [4. Business Model (from prd.md)](#4-business-model-from-prdmd)
+- [5. Target Architecture](#5-target-architecture)
+  - [5.1 Data Model](#51-data-model)
+  - [5.2 Postgres RPCs](#52-postgres-rpcs)
+  - [5.3 Edge Functions](#53-edge-functions)
+  - [5.4 Web App (apps/web)](#54-web-app-appsweb)
+  - [5.5 Admin App (apps/admin)](#55-admin-app-appsadmin)
+  - [5.6 Shared Package](#56-shared-package)
+- [6. Phased Build Checklist](#6-phased-build-checklist)
+- [7. Open Questions / Verification Needed](#7-open-questions--verification-needed)
+- [8. How to Run & Verify](#8-how-to-run--verify)
+
+---
+
+## 1. Overview
+
+The Green Card Marketplace is **not** an ordinary online food shop. It is a Producer–Consumer
+superstructure that connects organized consumer neighbourhoods and LGA group farms directly with
+individual farmers and food processors, so that production is organized around identified demand,
+intermediaries are reduced, and the supply chain stays transparent and traceable.
+
+It is an additive domain inside the existing AgroHeal monorepo — it reuses the current auth,
+wallet/ledger, farm-group, admin and RBAC infrastructure rather than replacing it.
+
+---
+
+## 2. Source of Truth & Locked Decisions
+
+- **Spec:** [`prd.md`](../prd.md) — *"Green Card Marketplace — Web Development Brief"*.
+- **Decisions locked in the prior session** (confirmed by the user):
+
+  | # | Decision | Locked choice |
+  |---|----------|---------------|
+  | 1 | Build approach | **Supabase-native** — Postgres `SECURITY DEFINER` RPCs + Edge Functions. **No dependency** on the external `agroheal-server` Express repo. |
+  | 2 | Where it lives | `apps/web` (member/producer/consumer experience) + `apps/admin` (oversight). |
+  | 3 | RBAC | Add **Producer** and **NDC Operator** roles to `packages/shared/src/roles.ts`. |
+  | 4 | Spec conflict | The marketplace brief (Organic/Verified, NDC, escrow) is **authoritative for the marketplace**. The existing 5×7 / PQV engine continues to govern product-sale commissions only. |
+
+- **Payment gateway:** **Flutterwave only** (Paystack deprecated — see `TODO.md`).
+- **Financial invariant:** all money movement is backend-validated (RPC/Edge Function), never
+  trusted from the client. Escrow, commissions and payouts write double-entry rows to the ledger.
+
+---
+
+## 3. Reusable Infrastructure Already in the Repo
+
+These building blocks already exist and should be **reused, not rebuilt**:
+
+- [x] **Auth** — Supabase Auth; JWT session (`apps/web/src/hooks/useAuth.ts`).
+- [x] **Profiles & roles** — `profiles` table (`role`, `member_id`, `kyc_status`, bank fields) + RBAC in `packages/shared/src/roles.ts`.
+- [x] **Wallet + double-entry ledger** — `profiles.wallet_balance` / `referral_earnings` + `wallet_ledger` (category, `entry_type`, `balance_after`, `reference_id`).
+- [x] **Atomic split-payment RPC pattern** — [`add_pay_checkout_with_split_rpc.sql`](../supabase/sql/add_pay_checkout_with_split_rpc.sql).
+- [x] **Payment-verification Edge Function pattern** — [`verify-payment/index.ts`](../supabase/functions/verify-payment/index.ts) (server-side Flutterwave secret, idempotency check, `payment_logs`).
+- [x] **Farm groups** — `farm_groups` + `farm_records` + `farm_sales` (LGA group farms already modelled).
+- [x] **Nigeria location dictionary** — `packages/shared/src/nigeriaLocations.ts` (36 states + 774 LGAs) for market/stall location filters.
+- [x] **Excel export** — `packages/shared/src/excelExport.ts` (`exportToExcel`).
+- [x] **Currency formatter** — `formatNaira()` in `packages/shared/src/businessRules.ts`.
+- [x] **Admin CRUD pattern** — `MembersPage` + `useAdminMembers` + `recordAuditEvent` + `useAdminAuth`.
+- [x] **Admin shell / nav** — `apps/admin/src/components/layout/AdminLayout.tsx` (`navGroups`, role visibility flags).
+- [x] **Web dashboard shell / nav** — `apps/web/src/components/layout/DashboardLayout.tsx` (`getNavGroups()`).
+- [x] **Routing** — `apps/web/src/routes/appRouter.tsx`, `apps/admin/src/main.tsx`.
+- [x] **shadcn/ui primitives** — both apps (`components/ui/*`).
+- [x] **`system_configs`** — for marketplace economic parameters / feature flags.
+
+---
+
+## 4. Business Model (from prd.md)
+
+### Product categories
+- **Green Card Organic** — strictly organically produced, traceable to source, producer must meet
+  organic production + verification standards.
+- **Green Card Verified** — authentic, traceable, quality-assured (e.g. palm oil, groundnut oil,
+  honey, spices) from credible producers who may not yet be certified organic. Requires supplier
+  verification, food-safety compliance, and transparency uploads (standards, raw-material sources,
+  ingredients, processing methods). Must be labelled *Verified*, never *Organic*.
+
+### Participant groups
+1. **Consumer Neighbourhoods** — organized groups that aggregate demand and place bulk orders.
+2. **LGA Group Farms** — community farming groups producing for identified consumer markets.
+3. **Individual Farmers** — independent producers listing farm produce.
+4. **Food Processors** — verified processors listing processed products.
+
+### Essential features
+Individual producer stalls · product listings (description, price, quantity, availability) ·
+clear Organic/Verified classification · producer profile, location & verification info · upload
+facility for production/processing standards · search by product / producer / neighbourhood / LGA /
+state · bulk ordering · direct producer–consumer transactions · order confirmation, payment
+tracking, delivery coordination · harvest-schedule / capacity / stock updates · product & producer
+traceability.
+
+### Payment / settlement (escrow + NDC)
+- **Neighbourhood Distribution Centre (NDC)** — the local hub that receives, verifies and
+  coordinates handover.
+- **Escrow release:** buyer pays **10% upfront** to place an order; the remaining **90% is released
+  to the producer after NDC verification** of the delivered goods.
+  *(Per the pitch deck / project notes — confirm exact percentages against the final signed spec;
+  see [§7](#7-open-questions--verification-needed).)*
+
+---
+
+## 5. Target Architecture
+
+### 5.1 Data Model
+
+New tables (all `public`, RLS-enabled, snake_case, `project_category`-aware where relevant):
+
+| Table | Purpose | Key columns |
+|-------|---------|-------------|
+| `marketplace_stalls` | One online stall per producer (farmer / group farm / processor). | `id`, `owner_id` → `profiles.id`, `stall_type` (`individual_farmer`\|`group_farm`\|`processor`), `farm_id` → `farm_groups.id` (nullable), `display_name`, `slug`, `tier` (`organic`\|`verified`), `bio`, `state`, `lga`, `address`, `verification_status` (`pending`\|`verified`\|`rejected`), `organic_cert_ref`, timestamps |
+| `marketplace_stall_standards` | Uploaded production/processing standards + raw-material & ingredient declarations. | `id`, `stall_id`, `doc_type`, `file_url`, `notes`, `uploaded_by`, `created_at` |
+| `marketplace_products` | Product listings. | `id`, `stall_id`, `name`, `slug`, `description`, `category`, `tier` (`organic`\|`verified`), `unit`, `price_per_unit`, `available_quantity`, `harvest_schedule`, `images` jsonb, `status` (`draft`\|`active`\|`out_of_stock`\|`archived`), timestamps |
+| `ndc_centres` | Neighbourhood Distribution Centres. | `id`, `name`, `slug`, `operator_id` → `profiles.id`, `state`, `lga`, `address`, `capacity`, `status` (`active`\|`inactive`), `created_at` |
+| `marketplace_orders` | Bulk orders. | `id`, `buyer_id`, `stall_id`, `ndc_id`, `order_number`, `status` (`pending`\|`paid`\|`confirmed`\|`dispatched`\|`delivered`\|`completed`\|`cancelled`\|`disputed`), `subtotal`, `delivery_fee`, `total`, `escrow_upfront`, `escrow_released`, `project_category`, timestamps |
+| `marketplace_order_items` | Line items. | `id`, `order_id`, `product_id`, `quantity`, `unit_price`, `line_total` |
+| `marketplace_escrow_ledger` | Double-entry escrow movements (mirrors `wallet_ledger`). | `id`, `order_id`, `entry_type` (`HOLD`\|`RELEASE`\|`REFUND`), `amount`, `balance_after`, `recipient_id`, `status`, `reference_id`, `description`, `created_at` |
+| `marketplace_deliveries` | Delivery coordination + NDC verification. | `id`, `order_id`, `ndc_id`, `courier`, `status`, `dispatched_at`, `delivered_at`, `verified_by`, `verified_at`, `verification_notes` |
+
+**Extends (not new):** `profiles` gains producer-facing KYC reuse (`kyc_status`, bank fields already exist).
+
+### 5.2 Postgres RPCs
+
+All `SECURITY DEFINER`, `SET search_path TO 'public'`, returning `jsonb`, following
+`pay_checkout_with_split` conventions (atomic, ledger-writing, idempotent references):
+
+| RPC | Responsibility |
+|-----|----------------|
+| `marketplace_create_order(p_buyer_id, p_stall_id, p_items jsonb, p_ndc_id, p_delivery_fee)` | Atomically create order + items, compute totals, park escrow at `HOLD`. |
+| `marketplace_confirm_upfront(p_order_id, p_flw_ref)` | Record 10% upfront payment, move order → `paid`. |
+| `marketplace_release_escrow(p_order_id, p_ndc_operator_id)` | NDC verifies delivery → release 90% to producer via `wallet_ledger` debit/credit + platform commission; move order → `completed`. |
+| `marketplace_refund_escrow(p_order_id, p_admin_id, p_reason)` | Dispute/cancel path — release held escrow back to buyer. |
+| `marketplace_set_stall_verification(p_stall_id, p_admin_id, p_status, p_organic_cert_ref)` | Admin verification of a stall + tier assignment. |
+
+Reference conventions (deterministic, idempotent): `MKT-ORD-<id>`, `MKT-ESC-HOLD-<id>`,
+`MKT-ESC-REL-<id>`, crafted per the AGENTS.md dedup/idempotency invariant.
+
+### 5.3 Edge Functions
+
+| Function | Trigger | Responsibility |
+|----------|---------|----------------|
+| `marketplace-verify-payment` | Client (bulk-order checkout) | Verify Flutterwave bulk-order payment; guard that the paid amount covers the server-computed upfront; call `marketplace_confirm_upfront`; log to `payment_logs`. Reuses the `verify-slot-payment` pattern (server-side secret + advisory-lock idempotency, no client trust). |
+| Flutterwave webhook | Flutterwave webhook | **Deferred.** No Flutterwave webhook exists in the repo today (only `paystack-webhook`). The client-triggered verify function above already provides idempotency via `try_acquire_lock`. A dedicated webhook can be added later for out-of-band settlement (see §7). |
+
+### 5.4 Web App (apps/web)
+
+**Public**
+- `/marketplace` — browse listings; filter by tier (Organic/Verified), product, producer, neighbourhood, LGA, state.
+- `/marketplace/product/:slug` — product detail.
+- `/marketplace/stall/:slug` — producer stall (profile, location, verification, standards uploads, harvest schedule).
+
+**Dashboard** (`/dashboard/marketplace/*`, inherits `ProtectedRoute` + `RequireSubscription`)
+- `become-producer` — producer onboarding → creates a stall.
+- `my-stall` — manage stall + products + standards uploads.
+- `cart` / `checkout` — bulk order checkout (Flutterwave) → escrow `HOLD`.
+- `orders` — buyer order history + escrow status.
+- `ndc` — **NDC Operator** console (role-gated): verify deliveries, release escrow.
+
+**New code:** `components/marketplace/*`, `store/useMarketplaceStore.ts`, plus `apiClient` marketplace
+namespace methods.
+
+### 5.5 Admin App (apps/admin)
+
+New routes inside the `AdminLayout` children + `navGroups` entries (with visibility flags):
+
+- `/marketplace/stalls` — **Stall Verification** (approve/reject, assign Organic/Verified tier).
+- `/marketplace/products` — product moderation.
+- `/marketplace/orders` — order + escrow oversight, force-release/refund.
+- `/marketplace/ndc` — NDC centres CRUD (assign operators).
+
+**New code:** `pages/MarketplaceStallsPage.tsx`, `pages/MarketplaceProductsPage.tsx`,
+`pages/MarketplaceOrdersPage.tsx`, `pages/NdcCentresPage.tsx`, plus `components/admin/*` dialogs
+(`StallVerificationDialog`, `ProductModerationTable`, `EscrowReleaseDialog`, `NdcCentreDialog`).
+
+### 5.6 Shared Package
+
+- `roles.ts` — **done:** added `PRODUCER` + `NDC_OPERATOR` to `UserRole`, extended `parseUserRole`
+  (`farmer`/`processor` → producer, `ndc` → ndc_operator), added `ROLE_HIERARCHY_RANK` entries
+  (rank `0`, alongside members), and added predicates `isProducer`, `isNdcOperator`,
+  `canManageMarketplace`.
+  - **Note:** `RoleCapability`, `ALL_ROLE_PRIVILEGES` and `getVisibleRoleCapabilities()` were
+    intentionally **left unchanged** — the admin matrix in
+    [`RolePrivilegeMatrix.tsx`](../apps/admin/src/components/admin/RolePrivilegeMatrix.tsx) renders
+    an exhaustive `Record<RoleCapability, …>`, so new capability keys would break typecheck and
+    pollute the administrative tier matrix. Marketplace oversight reuses `canManageMarketplace`
+    (platform admins only).
+- New `marketplace.ts` — **done:** types (`StallType`, `ProductTier`, `MarketplaceStall`,
+  `MarketplaceProduct`, `MarketplaceOrder`, `MarketplaceOrderItem`, `EscrowLedgerEntry`,
+  `NdcCentre`) + status enums + label maps + escrow split helpers, re-exported from `index.ts`.
+
+---
+
+## 6. Phased Build Checklist
+
+### Phase 0 — Governance & groundwork
+- [x] Source documents reviewed (`prd.md`, `TODO.md`, schema, payment pattern).
+- [x] Existing reusable infrastructure identified (§3).
+- [x] Architecture + data model designed (§5).
+- [ ] Confirm escrow percentages (10% / 90%) and NDC definition against final signed spec.
+
+### Phase 1 — Shared foundation
+- [x] Add `PRODUCER` + `NDC_OPERATOR` roles and marketplace helpers to `packages/shared/src/roles.ts`.
+- [x] Create `packages/shared/src/marketplace.ts` (types + enums + helpers) and export from `index.ts`.
+- [x] Reflect the two new participant roles in the admin `RoleBadge` (`apps/admin/src/components/admin/MemberBadges.tsx`).
+
+### Phase 2 — Database (schema + RLS + RPCs)
+- [x] Migration: create the 8 marketplace tables (§5.1) with indexes + FKs — [`supabase/sql/marketplace_schema.sql`](../supabase/sql/marketplace_schema.sql).
+- [x] RLS policies (producer owns own stall/products; buyer sees own orders; NDC operator scoped to their centre; admins full).
+- [x] RPCs (§5.2): `marketplace_create_order`, `marketplace_confirm_upfront`, `marketplace_release_escrow`, `marketplace_refund_escrow`, `marketplace_set_stall_verification`.
+- [ ] Apply migration to **DEV**, then **PROD** (explicit go required).
+
+### Phase 3 — Edge Functions
+- [x] `marketplace-verify-payment` (Flutterwave, server-side secret, amount guard, advisory-lock idempotency → `marketplace_confirm_upfront`).
+- [ ] Flutterwave webhook for `MKT_`-prefixed references (**deferred** — no Flutterwave webhook exists in-repo; client-triggered verify already idempotent. See §5.3 / §7).
+
+### Phase 4 — Web: browse & producer
+- [ ] Public browse + product detail + stall pages.
+- [ ] Producer onboarding (`become-producer`) + `my-stall` management + standards uploads.
+- [ ] `useMarketplaceStore.ts` + `apiClient` marketplace methods.
+
+### Phase 5 — Web: orders, escrow & NDC
+- [ ] Bulk-cart + checkout → escrow `HOLD`.
+- [ ] Buyer orders page with escrow status.
+- [ ] NDC Operator console (verify delivery → release escrow).
+
+### Phase 6 — Admin oversight
+- [ ] Stall Verification page + tier assignment.
+- [ ] Product moderation.
+- [ ] Orders + escrow oversight (force release / refund).
+- [ ] NDC centres CRUD.
+- [ ] Wire routes + sidebar (`AdminLayout`) + role visibility.
+
+### Phase 7 — Verification & docs
+- [ ] `npm run web:typecheck` and `npm run admin:typecheck` clean.
+- [ ] End-to-end escrow dry-run on a staging order.
+- [ ] Update `TODO.md` with marketplace milestone entries.
+
+---
+
+## 7. Open Questions / Verification Needed
+
+1. **Escrow split** — confirm the exact upfront/after-verification percentages (10% / 90% assumed).
+2. **Marketplace commission** — which pool (if any) applies to marketplace order value? The 5×7
+   matrix is currently **paused**; the brief only specifies "reduce intermediaries".
+3. **`orders` / `products` table on PROD** — the local schema dump is a partial dev snapshot and does
+   **not** contain the `orders` / `products` / `transactions` tables that the admin app references.
+   Pull the live prod schema before naming new tables, to avoid collision or duplication.
+4. **NDC definition & operator onboarding** — is an NDC operator an existing member promoted by an
+   admin, or a new applicant?
+5. **Delivery logistics** — is delivery handled by NDC, producer, or a third party?
+
+---
+
+## 8. How to Run & Verify
+
+From the monorepo root:
+
+```bash
+yarn install            # install dependencies
+yarn dev                # web + admin dev servers (Vite)
+
+yarn web:typecheck      # type-check apps/web (+ shared)
+yarn admin:typecheck    # type-check apps/admin (+ shared)
+```
+
+> Per `AGENTS.md`, run typecheck/lint/build **only** when pushing, and only for the workspaces
+> actually touched. DB migrations are applied to **DEV → PROD** with an explicit go.

@@ -1,0 +1,188 @@
+import { Link } from "react-router-dom";
+import {
+  ArrowRight,
+  Minus,
+  Plus,
+  ShoppingCart,
+  Trash2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  getCartTotal,
+  getCartCount,
+  useMarketplaceStore,
+} from "@/store/useMarketplaceStore";
+import { formatNaira } from "@shared/businessRules";
+
+export default function MarketplaceCart() {
+  const { cart, updateCartQty, removeFromCart } = useMarketplaceStore();
+
+  const subtotal = getCartTotal(cart);
+  const count = getCartCount(cart);
+
+  if (cart.length === 0) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-6 p-4 pb-16 sm:p-6 lg:p-8">
+        <h1 className="text-xl font-bold tracking-tight text-gray-900">
+          Cart
+        </h1>
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-white p-10 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+            <ShoppingCart className="h-6 w-6" />
+          </div>
+          <h3 className="text-sm font-semibold text-gray-900">
+            Your cart is empty
+          </h3>
+          <p className="mt-1 max-w-sm text-xs text-gray-500">
+            Browse the Green Card Marketplace to add fresh produce.
+          </p>
+          <Button asChild className="mt-4 bg-emerald-600 hover:bg-emerald-700">
+            <Link to="/marketplace">Browse marketplace</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 p-4 pb-16 sm:p-6 lg:p-8">
+      <div className="flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+          <ShoppingCart className="h-6 w-6" />
+        </div>
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-gray-900">
+            Cart
+          </h1>
+          <p className="text-sm text-gray-500">
+            {count} item{count === 1 ? "" : "s"} in your cart
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="space-y-3 lg:col-span-2">
+          {cart.map((item) => {
+            const lineTotal = item.product.price_per_unit * item.quantity;
+            return (
+              <Card
+                key={item.product.id}
+                className="rounded-2xl border-gray-200"
+              >
+                <CardContent className="flex items-center gap-4 p-4">
+                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-emerald-50">
+                    {item.product.images?.[0] ? (
+                      <img
+                        src={item.product.images[0]}
+                        alt={item.product.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-emerald-300">
+                        <ShoppingCart className="h-6 w-6" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-sm font-semibold text-gray-900">
+                      {item.product.name}
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      {formatNaira(item.product.price_per_unit)} per{" "}
+                      {item.product.unit}
+                    </p>
+
+                    <div className="mt-2 flex items-center gap-3">
+                      <div className="flex items-center rounded-lg border border-gray-200">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          disabled={item.quantity <= 1}
+                          onClick={() =>
+                            updateCartQty(
+                              item.product.id,
+                              item.quantity - 1,
+                            )
+                          }
+                          aria-label="Decrease quantity"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </Button>
+                        <span className="w-8 text-center text-sm font-medium">
+                          {item.quantity}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() =>
+                            updateCartQty(
+                              item.product.id,
+                              item.quantity + 1,
+                            )
+                          }
+                          aria-label="Increase quantity"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-red-600 hover:text-red-700"
+                        onClick={() => removeFromCart(item.product.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-bold text-emerald-700">
+                      {formatNaira(lineTotal)}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+
+        <div className="lg:col-span-1">
+          <Card className="sticky top-4 rounded-2xl border-gray-200">
+            <CardHeader>
+              <CardTitle className="text-base">Order summary</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-gray-500">Subtotal</span>
+                <span className="font-semibold text-gray-900">
+                  {formatNaira(subtotal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between border-t border-gray-100 pt-4 text-base">
+                <span className="font-semibold text-gray-900">Total</span>
+                <span className="font-bold text-emerald-700">
+                  {formatNaira(subtotal)}
+                </span>
+              </div>
+              <Button
+                asChild
+                className="w-full bg-emerald-600 hover:bg-emerald-700"
+              >
+                <Link to="/dashboard/marketplace/checkout">
+                  Proceed to Checkout
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
