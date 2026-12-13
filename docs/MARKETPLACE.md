@@ -244,7 +244,8 @@ table, filters, and dialogs/forms). Routes wired in `main.tsx`; sidebar wired in
 
 ### Phase 7 — Verification & docs
 - [x] `npm run web:typecheck` and `npm run admin:typecheck` clean.
-- [ ] End-to-end escrow dry-run on a staging/local order.
+- [ ] Provision the dedicated **test Supabase project** + seed (`supabase/seed/marketplace_seed.sql`) — see §8.1.
+- [ ] End-to-end escrow dry-run on the test project — see §8.2.
 - [ ] Update `TODO.md` with marketplace milestone entries.
 
 ---
@@ -277,3 +278,76 @@ yarn admin:typecheck    # type-check apps/admin (+ shared)
 
 > Per `AGENTS.md`, run typecheck/lint/build **only** when pushing, and only for the workspaces
 > actually touched. DB migrations are applied to **DEV → PROD** with an explicit go.
+
+### 8.1 Test against a dedicated test project (never the live DB)
+
+The whole point is that **nothing we build ticks touches the live database.** The marketplace
+is tested against an isolated **dedicated test Supabase project** with **Flutterwave TEST keys**.
+
+**Why not the live DB?** Today `apps/web/.env` points at PROD Supabase (`ptowfacejneezksyhntk`)
++ the PROD Render backend + the **LIVE** Flutterwave key. Running a test order there would move
+real money and write real ledger rows. Isolation is mandatory.
+
+**One-time setup:**
+
+1. **Create the project** — Supabase dashboard → *New project* → name it e.g. `agroheal-marketplace-test`
+   (free tier is fine). Copy the **Project URL**, **anon key**, and **service_role key**.
+2. **Apply the base schema** — Dashboard → *SQL Editor* → paste & run
+   [`supabase/sql/full_schema_dump.sql`](../supabase/sql/full_schema_dump.sql)
+   (idempotent: `CREATE … IF NOT EXISTS` + `DROP TRIGGER IF EXISTS`).
+3. **Apply the marketplace migration** — same SQL Editor → paste & run
+   [`supabase/sql/marketplace_schema.sql`](../supabase/sql/marketplace_schema.sql).
+4. **Sign up 3 test accounts through the app UI** (this is what creates matching `auth.users`
+   + `profiles` rows; `profiles.id` FK-requires an auth user):
+   - `producer@test.local` — the stall owner
+   - `buyer@test.local` — places the order
+   - `ndc@test.local` — the NDC operator who verifies + releases escrow
+5. **Seed sample data** — SQL Editor → run
+   [`supabase/seed/marketplace_seed.sql`](../supabase/seed/marketplace_seed.sql)
+   after editing its two email variables to the accounts from step 4.
+   This creates a verified/organic stall (`test-organic-farm`) with 3 active products and a
+   `test-ndc-centre` run by the NDC account.
+6. **Point the app at the test project** — create `apps/web/.env.local` (git-ignored) to override
+   `apps/web/.env` for local dev only:
+
+   ```dotenv
+   VITE_SUPABASE_URL=https://<your-test-ref>.supabase.co
+   VITE_SUPABASE_ANON_KEY=<your-test-anon-key>
+   VITE_FLUTTERWAVE_PUBLIC_KEY=FLWPUBK_TEST-xxxxxxxx
+   ```
+
+   Vite loads `.env.local` **above** `.env`, so this redirects dev to the test project without
+   editing the committed file. (Leave the values commented until the project exists — while
+   commented, the app falls back to `.env`.)
+7. **Deploy the Edge Function** (needed for the payment step):
+   `supabase functions deploy marketplace-verify-payment` with `FLUTTERWAVE_SECRET_KEY` set to a
+   **TEST** secret on that project, and `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` for the test project.
+
+**Roles:** the `trg_prevent_role_self_escalation` trigger blocks clients from raising their own
+role. To grant the `producer` / `ndc_operator` roles, set them as an admin/service role
+(e.g. in the SQL Editor as `postgres`). The marketplace RLS itself only checks ownership
+(`owner_id = auth.uid()`), so the flows work even before roles are granted — the role only
+affects sidebar/role gating.
+
+### 8.2 End-to-end escrow dry-run (Phase 7)
+
+With the test project wired up (8.1), run the full loop and confirm each checkpoint:
+
+1. Sign in as `producer@test.local` → **Dashboard → Marketplace → My Stall** to see the seeded
+   stall + products (`/dashboard/marketplace/my-stall`).
+2. Sign in as `buyer@test.local` → open the public **Marketplace**
+   (`/marketplace`), open `test-organic-farm`, add a product to the cart → **Checkout**.
+3. Pay the **10% upfront** with a Flutterwave **test card**. Expect:
+   - `marketplace_orders.status` → `paid`
+   - one `marketplace_escrow_ledger` row, `entry_type = 'HOLD'`, `reference_id = 'MKT-ESC-HOLD-<order id>'`.
+4. Sign in as `ndc@test.local` → **Dashboard → Marketplace → NDC Console**
+   (`/dashboard/marketplace/ndc`) → verify the delivery and **release escrow**. Expect:
+   - `marketplace_orders.status` → `completed`, `escrow_released = total − upfront`
+   - `profiles.wallet_balance` for the producer credited, **plus** a `wallet_ledger` CREDIT row
+     `category = 'MARKETPLACE_SALE'`, `reference_id = 'MKT-ESC-REL-<order id>'`.
+5. Re-run step 3/4 actions → confirm **idempotency** (no duplicate ledger rows).
+6. Admin app → **Marketplace → Orders** → force-release / refund on a second order and confirm
+   the refund path credits the buyer (`MARKETPLACE_REFUND`, `MKT-ESC-REF-<order id>`).
+
+> Ledger sanity per `AGENTS.md` §8: use the deterministic `reference_id`s (not `COUNT(*)`) to
+> verify exactly one HOLD per order, one RELEASE **or** one REFUND per order.
