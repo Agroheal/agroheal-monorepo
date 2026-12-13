@@ -244,8 +244,9 @@ table, filters, and dialogs/forms). Routes wired in `main.tsx`; sidebar wired in
 
 ### Phase 7 — Verification & docs
 - [x] `npm run web:typecheck` and `npm run admin:typecheck` clean.
-- [ ] Provision the dedicated **test Supabase project** + seed (`supabase/seed/marketplace_seed.sql`) — see §8.1.
-- [ ] End-to-end escrow dry-run on the test project — see §8.2.
+- [x] Provisioned the dedicated **test Supabase project** (`gdsyuziyqunmsmozvmtt`): base schema + marketplace migration + seed applied — see §8.1.
+- [x] **Escrow dry-run passed on the test project** — create → 10% HOLD → release 90% to producer; admin refund; idempotency (no duplicate ledger rows); authorization guards (non-admin refund rejected).
+- [ ] Browser E2E with a real Flutterwave **TEST** card — needs `VITE_FLUTTERWAVE_PUBLIC_KEY` + `marketplace-verify-payment` deployed with a TEST secret.
 - [ ] Update `TODO.md` with marketplace milestone entries.
 
 ---
@@ -302,6 +303,13 @@ real money and write real ledger rows. Isolation is mandatory.
    - `producer@test.local` — the stall owner
    - `buyer@test.local` — places the order
    - `ndc@test.local` — the NDC operator who verifies + releases escrow
+
+   > **Heads-up:** the schema dump does **not** include the `auth.users → profiles` signup
+   > trigger, and [`create_profile_on_signup.sql`](../supabase/sql/create_profile_on_signup.sql)
+   > references a `profiles.updated_at` column this schema doesn't have — so app sign-ups won't
+   > auto-create profiles on a fresh test project. Provision the accounts directly instead
+   > (insert into `auth.users` + `auth.identities` + `public.profiles`; set the `*_token` columns
+   > to `''`, otherwise GoTrue login returns HTTP 500).
 5. **Seed sample data** — SQL Editor → run
    [`supabase/seed/marketplace_seed.sql`](../supabase/seed/marketplace_seed.sql)
    after editing its two email variables to the accounts from step 4.
