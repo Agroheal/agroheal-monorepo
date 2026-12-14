@@ -4,6 +4,7 @@ import { Loader2, MapPin, Search, Store } from "lucide-react";
 import { useMarketplaceStore } from "@/store/useMarketplaceStore";
 import { MarketplaceProductCard } from "@/components/marketplace/MarketplaceProductCard";
 import { MarketplaceEmptyState } from "@/components/marketplace/MarketplaceEmptyState";
+import { MarketplaceCartButton } from "@/components/marketplace/MarketplaceCartButton";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PRODUCT_TIER_LABELS } from "@shared";
@@ -72,10 +73,13 @@ export default function MarketplaceBrowse() {
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Header */}
         <header className="mb-6">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-widest text-emerald-700">
-            <Store className="h-3.5 w-3.5" />
-            Green Card Marketplace
-          </span>
+          <div className="flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-widest text-emerald-700">
+              <Store className="h-3.5 w-3.5" />
+              Green Card Marketplace
+            </span>
+            <MarketplaceCartButton />
+          </div>
           <h1 className="mt-3 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
             Fresh from verified producers
           </h1>

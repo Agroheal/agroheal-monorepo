@@ -20,6 +20,15 @@ import { useMarketplaceStore } from "@/store/useMarketplaceStore";
 import { MarketplaceTierBadge } from "@/components/marketplace/MarketplaceTierBadge";
 import { MarketplaceEmptyState } from "@/components/marketplace/MarketplaceEmptyState";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { MarketplaceCartButton } from "@/components/marketplace/MarketplaceCartButton";
 import { Input } from "@/components/ui/input";
 import { formatNaira } from "@shared/businessRules";
 import {
@@ -41,6 +50,9 @@ export default function MarketplaceProductDetail() {
   const [qtyText, setQtyText] = useState("1");
   /** Quantity in the cart right after "Join the Order" (shows the confirmation). */
   const [justAdded, setJustAdded] = useState<number | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  /** Quantity frozen when the confirm popup opens. */
+  const [confirmQty, setConfirmQty] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -111,12 +123,24 @@ export default function MarketplaceProductDetail() {
   const lineTotal = product ? quantity * product.price_per_unit : 0;
   const depositNow = (lineTotal * MARKETPLACE_ESCROW_UPFRONT_PERCENT) / 100;
 
-  const handleAddToCart = () => {
+  // Step 1: "Join the Order" opens the confirm popup with the summary.
+  const openConfirm = () => {
     if (!product || !canAdd) return;
-    const nowInCart = addToCart(product, quantity);
+    setConfirmQty(quantity);
+    setJustAdded(null);
+    setDialogOpen(true);
+  };
+
+  // Step 2: buyer confirms -> add to cart and show the success step.
+  const confirmAdd = () => {
+    if (!product || confirmQty == null) return;
+    const nowInCart = addToCart(product, confirmQty);
     setJustAdded(nowInCart);
     setQtyText("1");
   };
+
+  const confirmTotal = product && confirmQty ? confirmQty * product.price_per_unit : 0;
+  const confirmDeposit = (confirmTotal * MARKETPLACE_ESCROW_UPFRONT_PERCENT) / 100;
 
   if (loading) {
     return (
@@ -148,13 +172,16 @@ export default function MarketplaceProductDetail() {
   return (
     <div className="min-h-screen bg-gray-50 pt-24 md:pt-28">
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        <Link
-          to="/marketplace"
-          className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 transition-colors hover:text-emerald-700"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to marketplace
-        </Link>
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <Link
+            to="/marketplace"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 transition-colors hover:text-emerald-700"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to marketplace
+          </Link>
+          <MarketplaceCartButton />
+        </div>
 
         <div className="grid gap-8 lg:grid-cols-2">
           {/* Gallery */}
@@ -264,7 +291,7 @@ export default function MarketplaceProductDetail() {
                 </div>
               )}
 
-              {inCart > 0 && justAdded === null && (
+              {inCart > 0 && (
                 <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
                   You already have {inCart} {product.unit} of this in your cart.
                 </p>
@@ -336,7 +363,7 @@ export default function MarketplaceProductDetail() {
                   </dl>
 
                   <Button
-                    onClick={handleAddToCart}
+                    onClick={openConfirm}
                     className="h-11 w-full rounded-xl bg-emerald-600 text-base font-semibold hover:bg-emerald-700"
                   >
                     <ShoppingCart className="h-4 w-4" />
@@ -351,33 +378,86 @@ export default function MarketplaceProductDetail() {
                 </p>
               )}
 
-              {/* Confirmation after adding */}
-              {justAdded !== null && (
-                <div
-                  role="status"
-                  className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3"
-                >
-                  <p className="flex items-center gap-2 text-sm font-medium text-emerald-800">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    Added. You now have {justAdded} {product.unit} in your cart.
-                  </p>
-                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <Button
-                      className="rounded-xl bg-emerald-600 hover:bg-emerald-700"
-                      onClick={() => navigate("/dashboard/marketplace/cart")}
-                    >
-                      Go to cart & checkout
-                    </Button>
-                    <Button asChild variant="outline" className="rounded-xl">
-                      <Link to="/marketplace">Keep shopping</Link>
-                    </Button>
-                  </div>
-                  <p className="mt-2 text-xs text-emerald-900/70">
-                    You will be asked to sign in if you are not signed in yet. Your cart is kept.
-                  </p>
-                </div>
-              )}
             </div>
+
+            {/* Confirm popup: step 1 = confirm, step 2 = added */}
+            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+              <DialogContent>
+                {justAdded === null ? (
+                  <>
+                    <DialogHeader>
+                      <DialogTitle>Add this to your order?</DialogTitle>
+                      <DialogDescription>Please check the details before you continue.</DialogDescription>
+                    </DialogHeader>
+                    <div className="flex items-center gap-3 rounded-xl border border-gray-100 p-3">
+                      <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-emerald-50">
+                        {gallery[0] && (
+                          <img src={gallery[0]} alt={product.name} className="h-full w-full object-cover" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="break-words font-medium text-gray-900">{product.name}</p>
+                        <p className="text-sm text-gray-500">
+                          {confirmQty} {product.unit} × {formatNaira(product.price_per_unit)}
+                        </p>
+                        {stall && <p className="text-xs text-gray-400">From {stall.display_name}</p>}
+                      </div>
+                    </div>
+                    <dl className="space-y-1.5 rounded-xl bg-gray-50 p-3 text-sm">
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-gray-600">Total</dt>
+                        <dd className="font-semibold text-gray-900">{formatNaira(confirmTotal)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-gray-600">Pay at checkout ({MARKETPLACE_ESCROW_UPFRONT_PERCENT}% deposit)</dt>
+                        <dd className="font-semibold text-emerald-700">{formatNaira(confirmDeposit)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-gray-600">Pay later (balance)</dt>
+                        <dd className="text-gray-900">{formatNaira(confirmTotal - confirmDeposit)}</dd>
+                      </div>
+                      <p className="pt-1 text-xs text-gray-500">
+                        Nothing is charged yet. You pay the deposit at checkout; the balance is due within
+                        48 hours after the pickup centre (NDC) has checked your goods.
+                      </p>
+                    </dl>
+                    <DialogFooter>
+                      <Button variant="outline" className="rounded-xl" onClick={() => setDialogOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button className="rounded-xl bg-emerald-600 hover:bg-emerald-700" onClick={confirmAdd}>
+                        Yes, add to cart
+                      </Button>
+                    </DialogFooter>
+                  </>
+                ) : (
+                  <>
+                    <DialogHeader>
+                      <DialogTitle className="flex items-center gap-2 text-emerald-800">
+                        <CheckCircle2 className="h-5 w-5" /> Added to your cart
+                      </DialogTitle>
+                      <DialogDescription>
+                        You now have {justAdded} {product.unit} of {product.name} in your cart.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                      <Button variant="outline" className="rounded-xl" onClick={() => setDialogOpen(false)}>
+                        Keep shopping
+                      </Button>
+                      <Button
+                        className="rounded-xl bg-emerald-600 hover:bg-emerald-700"
+                        onClick={() => navigate("/marketplace/cart")}
+                      >
+                        View cart & checkout
+                      </Button>
+                    </DialogFooter>
+                    <p className="text-center text-xs text-gray-500">
+                      You can view your cart without an account. You sign in at checkout.
+                    </p>
+                  </>
+                )}
+              </DialogContent>
+            </Dialog>
 
             {product.description && (
               <div className="mt-6">
