@@ -21,11 +21,11 @@ export default {
 		extend: {
 			fontFamily: {
 				display: [
-					'Playfair Display',
-					'serif'
+					'Bricolage Grotesque',
+					'sans-serif'
 				],
 				body: [
-					'Inter',
+					'Plus Jakarta Sans',
 					'sans-serif'
 				]
 			},
