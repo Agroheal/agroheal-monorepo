@@ -7,6 +7,7 @@ import {
   Package,
   Archive,
   ArchiveRestore,
+  Tag,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { StatusBanner } from "@/components/admin/StatusBanner";
+import PriceReviewDialog from "@/components/admin/PriceReviewDialog";
 import {
   Select,
   SelectContent,
@@ -73,6 +75,8 @@ export default function MarketplaceProductsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [priceProduct, setPriceProduct] = useState<MarketplaceProduct | null>(null);
+  const [priceFilter, setPriceFilter] = useState<"all" | "pending">("all");
 
   const flash = (fn: (v: string) => void, text: string) => {
     fn(text);
@@ -124,15 +128,16 @@ export default function MarketplaceProductsPage() {
     return products.filter((p) => {
       const matchesStatus = statusFilter === "all" || p.status === statusFilter;
       const matchesTier = tierFilter === "all" || p.tier === tierFilter;
+      const matchesPrice = priceFilter === "all" || p.price_status === "pending";
       const matchesSearch =
         !term ||
         p.name?.toLowerCase().includes(term) ||
         p.category?.toLowerCase().includes(term) ||
         p.unit?.toLowerCase().includes(term) ||
         stallNameMap[p.stall_id]?.toLowerCase().includes(term);
-      return matchesStatus && matchesTier && matchesSearch;
+      return matchesStatus && matchesTier && matchesPrice && matchesSearch;
     });
-  }, [products, search, statusFilter, tierFilter, stallNameMap]);
+  }, [products, search, statusFilter, tierFilter, priceFilter, stallNameMap]);
 
   const updateStatus = async (product: MarketplaceProduct, status: MarketplaceProductStatus) => {
     if (!canManage) {
@@ -177,7 +182,10 @@ export default function MarketplaceProductsPage() {
       Stall: stallNameMap[p.stall_id] || "—",
       Tier: PRODUCT_TIER_LABELS[p.tier] || p.tier,
       Category: p.category || "—",
-      "Price / Unit": p.price_per_unit,
+      "Proposed Price": p.proposed_price ?? "",
+      "Supplier Price": p.supplier_price ?? "",
+      "Marketplace Price": p.price_per_unit,
+      "Price Status": p.price_status,
       Unit: p.unit,
       "Available Quantity": p.available_quantity,
       Status: p.status,
@@ -203,11 +211,22 @@ export default function MarketplaceProductsPage() {
             Marketplace Products
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Moderate all listed marketplace products — pricing, stock and listing lifecycle.
+            Approve the price agreed with each supplier, and moderate listings. A product is only on sale once its
+            price is approved.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant={priceFilter === "pending" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setPriceFilter((f) => (f === "pending" ? "all" : "pending"))}
+            className="gap-1.5 text-xs font-semibold"
+          >
+            <Tag className="w-3.5 h-3.5" />
+            Awaiting price approval ({products.filter((p) => p.price_status === "pending").length})
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -330,8 +349,29 @@ export default function MarketplaceProductsPage() {
                         {PRODUCT_TIER_LABELS[product.tier] || product.tier}
                       </Badge>
                     </TableCell>
-                    <TableCell className="px-4 py-3 font-mono text-xs text-foreground">
-                      {formatNaira(Number(product.price_per_unit) || 0)}
+                    <TableCell className="px-4 py-3 text-xs">
+                      {product.supplier_price != null ? (
+                        <>
+                          <div className="font-mono text-foreground">{formatNaira(Number(product.price_per_unit) || 0)}</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            supplier {formatNaira(Number(product.supplier_price))}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-[11px] text-muted-foreground">
+                          proposed {product.proposed_price != null ? formatNaira(Number(product.proposed_price)) : "—"}
+                        </div>
+                      )}
+                      {product.price_status === "pending" && (
+                        <span className="mt-1 inline-flex rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+                          {product.supplier_price != null ? `NEW ${formatNaira(Number(product.proposed_price) || 0)}` : "AWAITING APPROVAL"}
+                        </span>
+                      )}
+                      {product.price_status === "rejected" && (
+                        <span className="mt-1 inline-flex rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive">
+                          REJECTED
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="px-4 py-3 text-xs text-muted-foreground">{product.unit}</TableCell>
                     <TableCell className="px-4 py-3 font-mono text-xs text-foreground">
@@ -353,6 +393,16 @@ export default function MarketplaceProductsPage() {
                           <Loader2 className="h-4 w-4 animate-spin text-primary" />
                         ) : (
                           <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={!canManage}
+                              onClick={() => setPriceProduct(product)}
+                              className="h-7 px-2 text-[11px] gap-1"
+                            >
+                              <Tag className="w-3 h-3" /> Price
+                            </Button>
                             <Button
                               type="button"
                               size="sm"
@@ -389,6 +439,17 @@ export default function MarketplaceProductsPage() {
         Showing <span className="font-semibold text-foreground">{filteredProducts.length}</span> of{" "}
         <span className="font-semibold text-foreground">{products.length}</span> products.
       </p>
+
+      <PriceReviewDialog
+        product={priceProduct}
+        stallName={priceProduct ? stallNameMap[priceProduct.stall_id] : undefined}
+        onClose={() => setPriceProduct(null)}
+        onDone={async (message) => {
+          setPriceProduct(null);
+          flash(setSuccessMessage, message);
+          await loadData();
+        }}
+      />
     </div>
   );
 }

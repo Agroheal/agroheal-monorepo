@@ -30,6 +30,7 @@ import { MarketplaceTierBadge } from "@/components/marketplace/MarketplaceTierBa
 import { useAuth } from "@/hooks/useAuth";
 import { useMarketplaceStore } from "@/store/useMarketplaceStore";
 import { showToast } from "@/components/ui/ToastComponent";
+import StallOrdersCard from "./StallOrdersCard";
 import { formatNaira } from "@shared/businessRules";
 import {
   NIGERIA_STATES,
@@ -70,6 +71,33 @@ function slugify(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+/** Shows what the supplier gets, what it sells for, and the approval state. */
+function PriceCell({ product }: { product: MarketplaceProduct }) {
+  const approved = product.supplier_price != null;
+  return (
+    <div className="flex flex-col gap-1">
+      {approved ? (
+        <>
+          <span>You get {formatNaira(product.supplier_price ?? 0)}</span>
+          <span className="text-xs text-gray-400">Sells at {formatNaira(product.price_per_unit)}</span>
+        </>
+      ) : (
+        <span>You proposed {formatNaira(product.proposed_price ?? 0)}</span>
+      )}
+      {product.price_status === "pending" && (
+        <Badge variant="outline" className="self-start border-amber-500/40 bg-amber-500/10 text-amber-700">
+          {approved ? "New price awaiting approval" : "Awaiting price approval"}
+        </Badge>
+      )}
+      {product.price_status === "rejected" && (
+        <Badge variant="outline" className="self-start border-red-500/40 bg-red-500/10 text-red-700">
+          Price not approved{product.price_note ? `: ${product.price_note}` : ""}
+        </Badge>
+      )}
+    </div>
+  );
+}
+
 function EmptyState({
   title,
   description,
@@ -99,7 +127,7 @@ interface ProductForm {
   category: string;
   tier: ProductTier;
   unit: string;
-  price_per_unit: string;
+  proposed_price: string;
   available_quantity: string;
   harvest_schedule: string;
   status: MarketplaceProductStatus;
@@ -112,7 +140,7 @@ const EMPTY_PRODUCT: ProductForm = {
   category: "",
   tier: "verified",
   unit: "kg",
-  price_per_unit: "",
+  proposed_price: "",
   available_quantity: "",
   harvest_schedule: "",
   status: "draft",
@@ -219,7 +247,7 @@ export default function MyStall() {
       category: p.category ?? "",
       tier: p.tier,
       unit: p.unit,
-      price_per_unit: String(p.price_per_unit ?? ""),
+      proposed_price: String(p.proposed_price ?? p.supplier_price ?? ""),
       available_quantity: String(p.available_quantity ?? ""),
       harvest_schedule: p.harvest_schedule ?? "",
       status: p.status,
@@ -247,7 +275,7 @@ export default function MyStall() {
         category: productForm.category || null,
         tier: productForm.tier,
         unit: productForm.unit || "kg",
-        price_per_unit: Number(productForm.price_per_unit) || 0,
+        proposed_price: Number(productForm.proposed_price) || null,
         available_quantity: Number(productForm.available_quantity) || 0,
         harvest_schedule: productForm.harvest_schedule || null,
         description: productForm.description || null,
@@ -599,17 +627,21 @@ export default function MyStall() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label>Price per unit (₦)</Label>
+                  <Label>Your price per unit (₦)</Label>
                   <Input
                     type="number"
                     min="0"
-                    value={productForm.price_per_unit}
+                    value={productForm.proposed_price}
                     onChange={(e) =>
                       setProductForm((p) =>
-                        p ? { ...p, price_per_unit: e.target.value } : p,
+                        p ? { ...p, proposed_price: e.target.value } : p,
                       )
                     }
                   />
+                  <p className="text-xs text-gray-500">
+                    The amount you want to receive per unit. AgroHeal agrees the
+                    final price with you and approves it before the product goes on sale.
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -744,7 +776,7 @@ export default function MyStall() {
                       </td>
                       <td className="px-4 py-3 text-gray-600">{p.unit}</td>
                       <td className="px-4 py-3 text-gray-600">
-                        {formatNaira(p.price_per_unit)}
+                        <PriceCell product={p} />
                       </td>
                       <td className="px-4 py-3 text-gray-600">
                         {p.available_quantity}
@@ -783,6 +815,8 @@ export default function MyStall() {
           )}
         </CardContent>
       </Card>
+
+      {myStall && <StallOrdersCard stallId={myStall.id} />}
 
       {/* ── Standards uploads ── */}
       <Card className="rounded-2xl border-gray-200">

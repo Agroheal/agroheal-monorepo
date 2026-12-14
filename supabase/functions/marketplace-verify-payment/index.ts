@@ -1,19 +1,22 @@
 // supabase/functions/marketplace-verify-payment/index.ts
 //
-// Green Card Marketplace — verifies the 10% upfront escrow payment for a bulk
-// order with Flutterwave (server-side secret) and marks the order paid via the
-// service-role-only `marketplace_confirm_upfront` RPC.
+// Green Card Marketplace — verifies a buyer's Flutterwave payment with the
+// server-side secret, then records it through a service-role-only RPC.
 //
-// Input:  { reference: string, orderId: string }
-//   - `reference` is the numeric Flutterwave transaction_id returned on success.
-//   - The buyer is taken from the caller's JWT (Authorization header), never
-//     from the request body.
-// Output: { success, message, order_id?, held? }
+// Two kinds of payment:
+//   { kind: "deposit", groupId, reference }  - the 10% deposit for a whole
+//       checkout (one or more vendor orders). tx_ref = MKT_G_<groupId>_<ts>
+//       -> marketplace_confirm_deposit
+//   { kind: "balance", orderId, reference }  - the remaining balance for one
+//       vendor order after the NDC accepted the goods. tx_ref = MKT_B_<orderId>_<ts>
+//       -> marketplace_confirm_balance (applies late deductions, pays out)
 //
-// Checks, in order: caller is signed in and owns the order → order is pending →
-// Flutterwave says the transaction succeeded → currency is NGN → tx_ref belongs
-// to this order (MKT_<orderId>_…) → amount covers the upfront. The RPC then
-// enforces that one Flutterwave transaction can confirm only one order.
+// `reference` is the numeric Flutterwave transaction_id returned on success.
+// The buyer is taken from the caller's JWT, never from the request body.
+//
+// Amounts and order state are checked inside the RPCs, which also make sure a
+// payment that arrives too late is credited to the buyer's wallet instead of
+// being lost, and that one Flutterwave transaction is only ever used once.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const supabase = createClient(
@@ -51,33 +54,25 @@ Deno.serve(async (req) => {
       return json(401, { success: false, message: "Sign in required" });
     }
 
-    const { reference, orderId } = await req.json().catch(() => ({}));
-    if (!reference || !orderId) {
+    const body = await req.json().catch(() => ({}));
+    const kind = body?.kind;
+    const reference = body?.reference;
+    const targetId = kind === "deposit" ? body?.groupId : kind === "balance" ? body?.orderId : null;
+    if (!reference || !targetId) {
       return json(400, { success: false, message: "Missing required fields" });
     }
 
-    // ── Load the order (server-authoritative amounts) ───────────────────────
-    const { data: order, error: orderError } = await supabase
-      .from("marketplace_orders")
-      .select("id, buyer_id, order_number, status, escrow_upfront, payment_reference")
-      .eq("id", orderId)
+    // ── The caller must own what they are paying for ────────────────────────
+    const table = kind === "deposit" ? "marketplace_checkout_groups" : "marketplace_orders";
+    const { data: target, error: targetError } = await supabase
+      .from(table)
+      .select("id, buyer_id")
+      .eq("id", targetId)
       .maybeSingle();
-
-    if (orderError) throw orderError;
-    if (!order) return json(404, { success: false, message: "Order not found" });
-
-    if (order.buyer_id !== callerId) {
+    if (targetError) throw targetError;
+    if (!target) return json(404, { success: false, message: "Order not found" });
+    if (target.buyer_id !== callerId) {
       return json(403, { success: false, message: "Order does not belong to user" });
-    }
-
-    if (order.status !== "pending") {
-      const same = order.payment_reference === String(reference);
-      return json(same ? 200 : 409, {
-        success: same,
-        message: same ? "Order already confirmed" : "Order is not awaiting payment",
-        order_id: order.id,
-        status: order.status,
-      });
     }
 
     // ── Verify with Flutterwave ─────────────────────────────────────────────
@@ -94,62 +89,61 @@ Deno.serve(async (req) => {
     if (!succeeded) {
       return json(400, { success: false, message: "Payment verification failed" });
     }
-
     if (String(tx?.currency ?? "").toUpperCase() !== "NGN") {
       return json(400, { success: false, message: "Payment must be in NGN" });
     }
 
-    // The checkout page sets tx_ref = MKT_<orderId>_<timestamp>
-    if (!String(tx?.tx_ref ?? "").startsWith(`MKT_${order.id}_`)) {
+    const prefix = kind === "deposit" ? `MKT_G_${target.id}_` : `MKT_B_${target.id}_`;
+    if (!String(tx?.tx_ref ?? "").startsWith(prefix)) {
       return json(400, { success: false, message: "Payment does not belong to this order" });
     }
 
-    // charged_amount can include fees passed to the customer; amount is what
-    // was requested for the order.
+    // `amount` is what was requested; charged_amount can include fees.
     const amount = Number(tx?.amount ?? 0);
-    const expectedUpfront = Number(order.escrow_upfront ?? 0);
-    if (!(amount + 0.01 >= expectedUpfront)) {
-      return json(400, {
-        success: false,
-        message: "Paid amount is less than the required upfront escrow",
-        expected: expectedUpfront,
-        received: amount,
-      });
-    }
+    const paymentRef = String(tx?.id ?? reference);
 
-    // ── Atomic confirm: row-locked, idempotent, one payment ⇒ one order ─────
-    const { data: confirm, error: confirmError } = await supabase.rpc(
-      "marketplace_confirm_upfront",
-      {
-        p_order_id: order.id,
-        p_payment_reference: String(tx?.id ?? reference),
-        p_amount_paid: amount,
-      },
-    );
-    if (confirmError) throw confirmError;
-    if (!confirm?.success) {
-      return json(409, { success: false, message: confirm?.message ?? "Could not confirm order" });
-    }
+    // ── Record it atomically (row-locked, idempotent) ───────────────────────
+    const { data: result, error: rpcError } =
+      kind === "deposit"
+        ? await supabase.rpc("marketplace_confirm_deposit", {
+            p_group_id: target.id,
+            p_payment_reference: paymentRef,
+            p_amount_paid: amount,
+          })
+        : await supabase.rpc("marketplace_confirm_balance", {
+            p_order_id: target.id,
+            p_payment_reference: paymentRef,
+            p_amount_paid: amount,
+          });
+    if (rpcError) throw rpcError;
 
     // ── Log the payment (non-critical) ──────────────────────────────────────
     try {
       await supabase.from("payment_logs").insert({
         user_id: callerId,
-        reference: String(tx?.id ?? reference),
+        reference: paymentRef,
         provider: "flutterwave",
         amount,
-        status: "success",
+        status: result?.success ? "success" : "needs_review",
         created_at: new Date().toISOString(),
       });
     } catch (logErr) {
       console.error("Payment log failed (non-critical):", logErr);
     }
 
+    if (!result?.success) {
+      return json(409, {
+        success: false,
+        message: result?.message ?? "Could not confirm payment",
+        status: result?.status,
+        due: result?.due,
+      });
+    }
+
     return json(200, {
       success: true,
-      message: "Marketplace order upfront confirmed",
-      order_id: order.id,
-      held: confirm?.held ?? expectedUpfront,
+      message: kind === "deposit" ? "Deposit confirmed" : "Balance confirmed",
+      status: result?.status,
     });
   } catch (err) {
     console.error("Edge function error:", err);

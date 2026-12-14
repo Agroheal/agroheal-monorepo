@@ -147,6 +147,15 @@ export interface InstalmentPlanData {
   }>;
 }
 
+// Marketplace RPCs return { success, message, ... }; treat success=false as an
+// error so callers can rely on try/catch.
+async function marketplaceRpc(fn: string, args: Record<string, unknown>) {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new ApiError(error.message, 400, error);
+  if (!data?.success) throw new ApiError(data?.message ?? "Action failed", 400, data);
+  return data as { success: true; message?: string; status?: string; [key: string]: unknown };
+}
+
 export const apiClient = {
   /**
    * Health & ping checks
@@ -802,80 +811,72 @@ export const apiClient = {
    * See docs/MARKETPLACE.md §5.
    */
   marketplace: {
-    // The buyer is the signed-in user (auth.uid() inside the RPC). Prices,
-    // totals and the upfront amount are all computed server-side.
-    createOrder: async (params: {
-      stallId: string;
+    // ── Buyer ────────────────────────────────────────────────────────────────
+    // One checkout may contain products from many vendors; the RPC splits it
+    // into one order per vendor. The buyer is auth.uid(); every price, total
+    // and the deposit are computed server-side.
+    createCheckout: async (params: {
       items: Array<{ product_id: string; quantity: number }>;
-      ndcId?: string | null;
+      ndcId: string;
     }) => {
-      const { data, error } = await supabase.rpc("marketplace_create_order", {
-        p_stall_id: params.stallId,
+      const { data, error } = await supabase.rpc("marketplace_create_checkout", {
         p_items: params.items,
-        p_ndc_id: params.ndcId ?? null,
+        p_ndc_id: params.ndcId,
       });
-      if (error) throw new ApiError(error.message, 500, error);
+      if (error) throw new ApiError(error.message, 400, error);
       return data as {
         success: boolean;
         message?: string;
-        order_id?: string;
-        order_number?: string;
-        subtotal?: number;
+        group_id?: string;
+        group_number?: string;
         total?: number;
-        escrow_upfront?: number;
+        upfront_total?: number;
+        orders?: Array<{ order_id: string; order_number: string; stall_id: string; total: number; escrow_upfront: number }>;
       };
     },
 
-    // The Edge Function identifies the buyer from the session JWT, which
-    // supabase.functions.invoke sends automatically.
-    verifyUpfrontPayment: async (params: {
-      reference: string;
-      orderId: string;
-    }) => {
+    // The Edge Function verifies with Flutterwave and identifies the buyer
+    // from the session JWT (sent automatically by functions.invoke).
+    verifyPayment: async (
+      params:
+        | { kind: "deposit"; groupId: string; reference: string }
+        | { kind: "balance"; orderId: string; reference: string },
+    ) => {
       const { data, error } = await supabase.functions.invoke(
         "marketplace-verify-payment",
         { body: params },
       );
-      if (error) throw new ApiError(error.message ?? "Payment verification failed", 500, error);
-      return data as {
-        success: boolean;
-        message?: string;
-        order_id?: string;
-        held?: number;
-      };
+      if (error) {
+        // Non-2xx: surface the function's own message when there is one.
+        let body: any = null;
+        try {
+          body = await (error as any)?.context?.json?.();
+        } catch {
+          body = null;
+        }
+        throw new ApiError(body?.message ?? error.message ?? "Payment verification failed", 400, body ?? error);
+      }
+      return data as { success: boolean; message?: string; status?: string; due?: number };
     },
 
-    // Caller must be an admin or the order's NDC operator — checked in the
-    // RPC from auth.uid(), not from anything the browser sends.
-    releaseEscrow: async (orderId: string) => {
-      const { data, error } = await supabase.rpc("marketplace_release_escrow", {
-        p_order_id: orderId,
-      });
-      if (error) throw new ApiError(error.message, 500, error);
-      if (!data?.success) throw new ApiError(data?.message ?? "Could not release escrow", 400, data);
-      return data as {
-        success: boolean;
-        message?: string;
-        status?: string;
-        released?: number;
-      };
-    },
+    buyerReplacement: async (orderId: string, accept: boolean) =>
+      marketplaceRpc("marketplace_buyer_replacement", { p_order_id: orderId, p_accept: accept }),
 
-    // Admin only — enforced in the RPC via auth.uid().
-    refundEscrow: async (orderId: string, reason?: string) => {
-      const { data, error } = await supabase.rpc("marketplace_refund_escrow", {
+    // ── Vendor ───────────────────────────────────────────────────────────────
+    vendorReplacement: async (orderId: string, offer: boolean) =>
+      marketplaceRpc("marketplace_vendor_replacement", { p_order_id: orderId, p_offer: offer }),
+
+    // ── NDC operator (or admin) ──────────────────────────────────────────────
+    ndcInspect: async (orderId: string, accept: boolean, note?: string) =>
+      marketplaceRpc("marketplace_ndc_inspect", {
         p_order_id: orderId,
-        p_reason: reason ?? null,
-      });
-      if (error) throw new ApiError(error.message, 500, error);
-      if (!data?.success) throw new ApiError(data?.message ?? "Could not refund escrow", 400, data);
-      return data as {
-        success: boolean;
-        message?: string;
-        status?: string;
-        refunded?: number;
-      };
-    },
+        p_accept: accept,
+        p_note: note ?? null,
+      }),
+
+    // Applies the time rules (late deductions, expired checkouts). Takes no
+    // input, so it is safe for any signed-in user to trigger.
+    processOverdue: async () => marketplaceRpc("marketplace_process_overdue", {}),
 
     setStallVerification: async (params: {
       stallId: string;

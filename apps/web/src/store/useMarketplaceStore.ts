@@ -1,11 +1,11 @@
 import { create } from "zustand";
 import { supabase } from "@/lib/supabaseClient";
-import apiClient from "@/lib/apiClient";
 import type {
   MarketplaceStall,
   MarketplaceProduct,
   MarketplaceOrder,
   MarketplaceOrderItem,
+  MarketplaceOrderEvent,
   NdcCentre,
   StallVerificationStatus,
 } from "@shared";
@@ -29,8 +29,10 @@ export interface StallStandard {
 }
 
 export interface MarketplaceOrderWithItems extends MarketplaceOrder {
-  items?: MarketplaceOrderItem[];
+  items?: Array<MarketplaceOrderItem & { product_name?: string; unit?: string }>;
   stall?: Pick<MarketplaceStall, "id" | "display_name" | "slug" | "tier"> | null;
+  ndc?: Pick<NdcCentre, "id" | "name" | "address"> | null;
+  events?: MarketplaceOrderEvent[];
 }
 
 export interface MarketplaceState {
@@ -50,6 +52,7 @@ export interface MarketplaceState {
   // Orders
   buyerOrders: MarketplaceOrderWithItems[];
   ndcOrders: MarketplaceOrderWithItems[];
+  stallOrders: MarketplaceOrderWithItems[];
   ordersLoading: boolean;
 
   // Cart (client-side only)
@@ -72,8 +75,7 @@ export interface MarketplaceState {
 
   fetchBuyerOrders: (userId: string) => Promise<void>;
   fetchNdcOrders: (operatorId: string) => Promise<void>;
-  releaseEscrow: (orderId: string) => Promise<void>;
-  refundEscrow: (orderId: string, reason?: string) => Promise<void>;
+  fetchStallOrders: (stallId: string) => Promise<void>;
 }
 
 export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
@@ -90,6 +92,7 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
 
   buyerOrders: [],
   ndcOrders: [],
+  stallOrders: [],
   ordersLoading: false,
 
   cart: [],
@@ -206,7 +209,9 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
         category: payload.category ?? null,
         tier: payload.tier ?? "verified",
         unit: payload.unit ?? "kg",
-        price_per_unit: payload.price_per_unit ?? 0,
+        // Suppliers only propose a price; the selling price is set when an
+        // admin approves it (enforced by a database trigger).
+        proposed_price: payload.proposed_price ?? null,
         available_quantity: payload.available_quantity ?? 0,
         harvest_schedule: payload.harvest_schedule ?? null,
         images: payload.images ?? [],
@@ -258,18 +263,16 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
 
   // ── Cart ───────────────────────────────────────────────────────────────────
   addToCart: (product, quantity = 1) => {
-    const cart = [...get().cart];
-    // One stall per order — switching stalls replaces the cart.
-    const stallId = product.stall_id;
-    const sameStall = cart.every((c) => c.stallId === stallId);
-    const base = sameStall ? cart : [];
-    const existing = base.find((c) => c.product.id === product.id);
+    // Products from any number of vendors can sit in one cart; checkout
+    // splits it into one order per vendor.
+    const cart = get().cart.map((c) => ({ ...c }));
+    const existing = cart.find((c) => c.product.id === product.id);
     if (existing) {
       existing.quantity += quantity;
     } else {
-      base.push({ product, quantity, stallId });
+      cart.push({ product, quantity, stallId: product.stall_id });
     }
-    set({ cart: [...base] });
+    set({ cart });
   },
 
   updateCartQty: (productId, quantity) => {
@@ -286,30 +289,18 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
   clearCart: () => set({ cart: [] }),
 
   // ── Orders ─────────────────────────────────────────────────────────────────
+  // RLS decides what each person can see; these only choose the filter.
   fetchBuyerOrders: async (userId: string) => {
     if (!userId) return;
     set({ ordersLoading: true });
     try {
-      const { data: orders } = await supabase
+      const { data } = await supabase
         .from("marketplace_orders")
         .select("*")
         .eq("buyer_id", userId)
+        .neq("status", "pending")
         .order("created_at", { ascending: false });
-
-      const list = (orders as MarketplaceOrder[]) || [];
-      const stallIds = Array.from(new Set(list.map((o) => o.stall_id)));
-      let stallMap: Record<string, MarketplaceOrderWithItems["stall"]> = {};
-      if (stallIds.length) {
-        const { data: stalls } = await supabase
-          .from("marketplace_stalls")
-          .select("id, display_name, slug, tier")
-          .in("id", stallIds);
-        stallMap = Object.fromEntries((stalls || []).map((s: any) => [s.id, s]));
-      }
-      set({
-        buyerOrders: list.map((o) => ({ ...o, stall: stallMap[o.stall_id] ?? null })),
-        ordersLoading: false,
-      });
+      set({ buyerOrders: await enrichOrders((data as MarketplaceOrder[]) || []), ordersLoading: false });
     } catch (err) {
       console.error("[useMarketplaceStore] fetchBuyerOrders failed:", err);
       set({ ordersLoading: false });
@@ -324,60 +315,102 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
         .from("ndc_centres")
         .select("id")
         .eq("operator_id", operatorId);
-
       const centreIds = (centres || []).map((c: any) => c.id);
       if (!centreIds.length) {
         set({ ndcOrders: [], ordersLoading: false });
         return;
       }
-
-      const { data: orders } = await supabase
+      const { data } = await supabase
         .from("marketplace_orders")
         .select("*")
         .in("ndc_id", centreIds)
+        .neq("status", "pending")
         .order("created_at", { ascending: false });
-
-      const list = (orders as MarketplaceOrder[]) || [];
-      const stallIds = Array.from(new Set(list.map((o) => o.stall_id)));
-      let stallMap: Record<string, MarketplaceOrderWithItems["stall"]> = {};
-      if (stallIds.length) {
-        const { data: stalls } = await supabase
-          .from("marketplace_stalls")
-          .select("id, display_name, slug, tier")
-          .in("id", stallIds);
-        stallMap = Object.fromEntries((stalls || []).map((s: any) => [s.id, s]));
-      }
-      set({
-        ndcOrders: list.map((o) => ({ ...o, stall: stallMap[o.stall_id] ?? null })),
-        ordersLoading: false,
-      });
+      set({ ndcOrders: await enrichOrders((data as MarketplaceOrder[]) || []), ordersLoading: false });
     } catch (err) {
       console.error("[useMarketplaceStore] fetchNdcOrders failed:", err);
       set({ ordersLoading: false });
     }
   },
 
-  releaseEscrow: async (orderId) => {
-    await apiClient.marketplace.releaseEscrow(orderId);
-    set({
-      ndcOrders: get().ndcOrders.map((o) =>
-        o.id === orderId ? { ...o, status: "completed" } : o,
-      ),
-    });
-  },
-
-  refundEscrow: async (orderId, reason) => {
-    await apiClient.marketplace.refundEscrow(orderId, reason);
-    set({
-      ndcOrders: get().ndcOrders.map((o) =>
-        o.id === orderId ? { ...o, status: "cancelled" } : o,
-      ),
-      buyerOrders: get().buyerOrders.map((o) =>
-        o.id === orderId ? { ...o, status: "cancelled" } : o,
-      ),
-    });
+  fetchStallOrders: async (stallId: string) => {
+    if (!stallId) return;
+    set({ ordersLoading: true });
+    try {
+      const { data } = await supabase
+        .from("marketplace_orders")
+        .select("*")
+        .eq("stall_id", stallId)
+        .neq("status", "pending")
+        .order("created_at", { ascending: false });
+      set({ stallOrders: await enrichOrders((data as MarketplaceOrder[]) || []), ordersLoading: false });
+    } catch (err) {
+      console.error("[useMarketplaceStore] fetchStallOrders failed:", err);
+      set({ ordersLoading: false });
+    }
   },
 }));
+
+// Attach stall, NDC, line items (with product names) and the order timeline.
+async function enrichOrders(list: MarketplaceOrder[]): Promise<MarketplaceOrderWithItems[]> {
+  if (!list.length) return [];
+  const orderIds = list.map((o) => o.id);
+  const stallIds = Array.from(new Set(list.map((o) => o.stall_id)));
+  const ndcIds = Array.from(new Set(list.map((o) => o.ndc_id).filter(Boolean))) as string[];
+
+  const [stallsRes, ndcRes, itemsRes, eventsRes] = await Promise.all([
+    supabase.from("marketplace_stalls").select("id, display_name, slug, tier").in("id", stallIds),
+    ndcIds.length
+      ? supabase.from("ndc_centres").select("id, name, address").in("id", ndcIds)
+      : Promise.resolve({ data: [] as any[] }),
+    supabase.from("marketplace_order_items").select("*").in("order_id", orderIds),
+    supabase
+      .from("marketplace_order_events")
+      .select("id, order_id, event_type, message, amount, created_at")
+      .in("order_id", orderIds)
+      .order("created_at", { ascending: true }),
+  ]);
+
+  const items = (itemsRes.data as MarketplaceOrderItem[]) || [];
+  const productIds = Array.from(new Set(items.map((i) => i.product_id)));
+  const { data: products } = productIds.length
+    ? await supabase.from("marketplace_products").select("id, name, unit").in("id", productIds)
+    : { data: [] as any[] };
+
+  const stallMap = new Map((stallsRes.data || []).map((s: any) => [s.id, s]));
+  const ndcMap = new Map((ndcRes.data || []).map((n: any) => [n.id, n]));
+  const productMap = new Map((products || []).map((p: any) => [p.id, p]));
+  const events = (eventsRes.data as MarketplaceOrderEvent[]) || [];
+
+  return list.map((o) => ({
+    ...o,
+    stall: stallMap.get(o.stall_id) ?? null,
+    ndc: o.ndc_id ? ndcMap.get(o.ndc_id) ?? null : null,
+    items: items
+      .filter((i) => i.order_id === o.id)
+      .map((i) => ({
+        ...i,
+        product_name: productMap.get(i.product_id)?.name,
+        unit: productMap.get(i.product_id)?.unit,
+      })),
+    events: events.filter((e) => e.order_id === o.id),
+  }));
+}
+
+/** Cart lines grouped by vendor, in the order they were added. */
+export function groupCartByStall(cart: CartItem[]): Array<{ stallId: string; items: CartItem[]; subtotal: number }> {
+  const groups: Array<{ stallId: string; items: CartItem[]; subtotal: number }> = [];
+  for (const c of cart) {
+    let g = groups.find((x) => x.stallId === c.stallId);
+    if (!g) {
+      g = { stallId: c.stallId, items: [], subtotal: 0 };
+      groups.push(g);
+    }
+    g.items.push(c);
+    g.subtotal += c.product.price_per_unit * c.quantity;
+  }
+  return groups;
+}
 
 // ── Selectors / helpers ──────────────────────────────────────────────────────
 

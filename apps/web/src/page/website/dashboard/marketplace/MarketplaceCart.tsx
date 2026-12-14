@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -11,15 +12,24 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   getCartTotal,
   getCartCount,
+  groupCartByStall,
   useMarketplaceStore,
 } from "@/store/useMarketplaceStore";
 import { formatNaira } from "@shared/businessRules";
+import { MARKETPLACE_ESCROW_UPFRONT_PERCENT } from "@shared";
 
 export default function MarketplaceCart() {
-  const { cart, updateCartQty, removeFromCart } = useMarketplaceStore();
+  const { cart, stalls, fetchBrowse, updateCartQty, removeFromCart } = useMarketplaceStore();
+
+  useEffect(() => {
+    fetchBrowse();
+  }, [fetchBrowse]);
 
   const subtotal = getCartTotal(cart);
   const count = getCartCount(cart);
+  const groups = groupCartByStall(cart);
+  const stallName = (id: string) => stalls.find((s) => s.id === id)?.display_name ?? "Vendor";
+  const deposit = (subtotal * MARKETPLACE_ESCROW_UPFRONT_PERCENT) / 100;
 
   if (cart.length === 0) {
     return (
@@ -62,8 +72,16 @@ export default function MarketplaceCart() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="space-y-3 lg:col-span-2">
-          {cart.map((item) => {
+        <div className="space-y-6 lg:col-span-2">
+          {groups.map((group) => (
+          <section key={group.stallId} className="space-y-3">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-sm font-semibold text-gray-700">
+                From {stallName(group.stallId)}
+              </h2>
+              <span className="text-xs text-gray-500">{formatNaira(group.subtotal)}</span>
+            </div>
+          {group.items.map((item) => {
             const lineTotal = item.product.price_per_unit * item.quantity;
             return (
               <Card
@@ -150,6 +168,8 @@ export default function MarketplaceCart() {
               </Card>
             );
           })}
+          </section>
+          ))}
         </div>
 
         <div className="lg:col-span-1">
@@ -169,6 +189,16 @@ export default function MarketplaceCart() {
                 <span className="font-bold text-emerald-700">
                   {formatNaira(subtotal)}
                 </span>
+              </div>
+              <div className="space-y-1 rounded-xl bg-emerald-50 p-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-emerald-900">Pay now ({MARKETPLACE_ESCROW_UPFRONT_PERCENT}% deposit)</span>
+                  <span className="font-semibold text-emerald-900">{formatNaira(deposit)}</span>
+                </div>
+                <p className="text-xs text-emerald-800">
+                  The rest is paid after the NDC has checked your goods.
+                  {groups.length > 1 && ` Your ${groups.length} vendors deliver separately.`}
+                </p>
               </div>
               <Button
                 asChild

@@ -6,10 +6,14 @@ import {
   FileSpreadsheet,
   ShoppingCart,
   Eye,
-  Unlock,
+  CheckCircle2,
   Undo2,
   ShieldAlert,
+  MessageCircle,
+  Clock,
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import MarginSettingsCard from "@/components/admin/MarginSettingsCard";
 import { supabase } from "@/lib/supabaseClient";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { recordAuditEvent } from "@/lib/adminActions";
@@ -41,7 +45,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { exportToExcel } from "@shared";
+import { exportToExcel, describeOrderStatus, getBalanceDue } from "@shared";
 import { formatNaira } from "@shared/businessRules";
 import type {
   EscrowLedgerEntry,
@@ -51,17 +55,46 @@ import type {
 } from "@shared";
 import { cn } from "@/lib/utils";
 
-const ORDER_STATUS_OPTIONS: (MarketplaceOrderStatus | "all")[] = [
-  "all",
-  "pending",
-  "paid",
-  "confirmed",
-  "dispatched",
-  "delivered",
-  "completed",
-  "cancelled",
-  "disputed",
+const ORDER_STATUS_OPTIONS: { value: MarketplaceOrderStatus | "all"; label: string }[] = [
+  { value: "all", label: "All statuses" },
+  { value: "paid", label: "Awaiting delivery to NDC" },
+  { value: "delivered", label: "Balance due" },
+  { value: "disputed", label: "Rejected by NDC" },
+  { value: "completed", label: "Paid – ready for collection" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "pending", label: "Deposit not yet paid" },
 ];
+
+/** Nigerian number -> international digits for wa.me (e.g. 0803… -> 234803…). */
+function toWhatsAppNumber(phone: string | null | undefined): string | null {
+  const digits = (phone || "").replace(/\D/g, "");
+  if (!digits) return null;
+  if (digits.startsWith("234")) return digits;
+  if (digits.startsWith("0") && digits.length === 11) return `234${digits.slice(1)}`;
+  if (digits.length === 10) return `234${digits}`;
+  return digits;
+}
+
+function balanceReminderText(order: MarketplaceOrder, buyerName: string | null | undefined): string {
+  const due = getBalanceDue(order);
+  const late = order.balance_due_at ? new Date(order.balance_due_at).getTime() < Date.now() : false;
+  const deadline = order.balance_due_at
+    ? new Date(order.balance_due_at).toLocaleString("en-NG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
+    : "";
+  const lines = [
+    `Hello ${buyerName || ""}`.trim() + ",",
+    `Your AgroHeal marketplace order ${order.order_number} has been checked and accepted at the NDC.`,
+  ];
+  if (Number(order.forfeited_amount) > 0) {
+    lines.push(`${formatNaira(Number(order.forfeited_amount))} of your deposit has been deducted for late payment.`);
+  }
+  lines.push(
+    late
+      ? `Please pay ${formatNaira(due)} now in My Orders. 10% of your deposit is deducted each day until it is paid; after 10 days the order is cancelled.`
+      : `Please pay the balance of ${formatNaira(due)} in My Orders before ${deadline} to avoid deductions.`,
+  );
+  return lines.join("\n");
+}
 
 const statusBadgeClass: Record<MarketplaceOrderStatus, string> = {
   pending: "bg-muted text-muted-foreground border-border",
@@ -77,12 +110,15 @@ const statusBadgeClass: Record<MarketplaceOrderStatus, string> = {
 const escrowEntryClass: Record<string, string> = {
   HOLD: "bg-blue-500/10 text-blue-400 border-blue-500/30",
   RELEASE: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+  PAYOUT: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+  FORFEIT: "bg-amber-500/10 text-amber-400 border-amber-500/30",
   REFUND: "bg-destructive/10 text-destructive border-destructive/30",
 };
 
 interface BuyerInfo {
   full_name: string | null;
   email: string | null;
+  phone: string | null;
 }
 
 interface RpcResult {
@@ -124,7 +160,9 @@ export default function MarketplaceOrdersPage() {
 
   const [refundOrder, setRefundOrder] = useState<MarketplaceOrder | null>(null);
   const [refundReason, setRefundReason] = useState("");
+  const [refundToBuyer, setRefundToBuyer] = useState(false);
   const [submittingRefund, setSubmittingRefund] = useState(false);
+  const [runningOverdue, setRunningOverdue] = useState(false);
 
   const flash = (fn: (v: string) => void, text: string) => {
     fn(text);
@@ -150,12 +188,14 @@ export default function MarketplaceOrdersPage() {
       if (buyerIds.length > 0) {
         const { data: buyers, error: buyerErr } = await supabase
           .from("profiles")
-          .select("id, full_name, email")
+          .select("id, full_name, email, phone")
           .in("id", buyerIds);
         if (buyerErr) throw buyerErr;
-        (buyers || []).forEach((b: { id: string; full_name: string | null; email: string | null }) => {
-          bMap[b.id] = { full_name: b.full_name, email: b.email };
-        });
+        (buyers || []).forEach(
+          (b: { id: string; full_name: string | null; email: string | null; phone: string | null }) => {
+            bMap[b.id] = { full_name: b.full_name, email: b.email, phone: b.phone };
+          },
+        );
       }
       setBuyerMap(bMap);
 
@@ -241,77 +281,96 @@ export default function MarketplaceOrdersPage() {
     }
   };
 
-  const handleForceRelease = async (order: MarketplaceOrder) => {
-    if (!canManage) {
-      flash(setErrorMessage, "Only platform admins can force-release escrow.");
+  // Admin acting as the NDC (e.g. a centre without an operator): accept the
+  // delivery, which starts the buyer's 48-hour balance window.
+  const handleAcceptAtNdc = async (order: MarketplaceOrder) => {
+    if (!canManage || !profile?.id) return;
+    if (!window.confirm(`Mark ${order.order_number} as checked and accepted at the NDC? The buyer then has 48 hours to pay the balance.`)) {
       return;
     }
-    if (!profile?.id) return;
-    if (
-      !window.confirm(
-        `Force-release escrow for order ${order.order_number}? This credits the producer's wallet with the held balance.`,
-      )
-    ) {
-      return;
-    }
-
     setBusyId(order.id);
     setErrorMessage("");
     try {
-      const { data, error } = await supabase.rpc("marketplace_release_escrow", {
+      const { data, error } = await supabase.rpc("marketplace_ndc_inspect", {
         p_order_id: order.id,
+        p_accept: true,
+        p_note: "Accepted by admin",
       });
       if (error) throw error;
-
       const result = data as RpcResult | null;
-      if (!result?.success) throw new Error(result?.message || "Escrow release failed.");
+      if (!result?.success) throw new Error(result?.message || "Could not accept the delivery.");
 
       await recordAuditEvent({
-        action: "MARKETPLACE_FORCE_RELEASE_ESCROW",
+        action: "MARKETPLACE_ADMIN_NDC_ACCEPT",
         entity_type: "marketplace_orders",
         entity_id: order.id,
-        payload: {
-          order_id: order.id,
-          order_number: order.order_number,
-          released: result.released ?? null,
-          status: result.status ?? null,
-        },
+        payload: { order_id: order.id, order_number: order.order_number },
       });
-
-      flash(setSuccessMessage, `Escrow released for order ${order.order_number}.`);
+      flash(setSuccessMessage, `${order.order_number} accepted. The buyer's 48-hour window has started.`);
       await loadData();
     } catch (err) {
-      flash(setErrorMessage, (err as Error).message || "Escrow release failed.");
+      flash(setErrorMessage, (err as Error).message || "Could not accept the delivery.");
     } finally {
       setBusyId(null);
     }
   };
 
+  const handleRunOverdue = async () => {
+    setRunningOverdue(true);
+    setErrorMessage("");
+    try {
+      const { data, error } = await supabase.rpc("marketplace_process_overdue");
+      if (error) throw error;
+      const r = data as { expired_checkouts?: number; late_orders_checked?: number } | null;
+      flash(
+        setSuccessMessage,
+        `Late-payment check done: ${r?.late_orders_checked ?? 0} late order(s) updated, ${r?.expired_checkouts ?? 0} unpaid checkout(s) expired.`,
+      );
+      await loadData();
+    } catch (err) {
+      flash(setErrorMessage, (err as Error).message || "Late-payment check failed.");
+    } finally {
+      setRunningOverdue(false);
+    }
+  };
+
+  const handleWhatsApp = (order: MarketplaceOrder) => {
+    const buyer = buyerMap[order.buyer_id];
+    const number = toWhatsAppNumber(buyer?.phone);
+    if (!number) {
+      flash(setErrorMessage, "This buyer has no phone number on their profile.");
+      return;
+    }
+    const text = encodeURIComponent(balanceReminderText(order, buyer?.full_name));
+    window.open(`https://wa.me/${number}?text=${text}`, "_blank", "noopener,noreferrer");
+  };
+
   const handleRefund = async () => {
     if (!refundOrder || !profile?.id) return;
     if (!canManage) {
-      flash(setErrorMessage, "Only platform admins can refund escrow.");
+      flash(setErrorMessage, "Only platform admins can cancel orders.");
       return;
     }
     if (!refundReason.trim()) {
-      flash(setErrorMessage, "A refund reason is required.");
+      flash(setErrorMessage, "A reason is required.");
       return;
     }
 
     setSubmittingRefund(true);
     setErrorMessage("");
     try {
-      const { data, error } = await supabase.rpc("marketplace_refund_escrow", {
+      const { data, error } = await supabase.rpc("marketplace_admin_cancel", {
         p_order_id: refundOrder.id,
         p_reason: refundReason.trim(),
+        p_refund: refundToBuyer,
       });
       if (error) throw error;
 
       const result = data as RpcResult | null;
-      if (!result?.success) throw new Error(result?.message || "Escrow refund failed.");
+      if (!result?.success) throw new Error(result?.message || "Could not cancel the order.");
 
       await recordAuditEvent({
-        action: "MARKETPLACE_REFUND_ESCROW",
+        action: refundToBuyer ? "MARKETPLACE_CANCEL_REFUND" : "MARKETPLACE_CANCEL_FORFEIT",
         entity_type: "marketplace_orders",
         entity_id: refundOrder.id,
         payload: {
@@ -323,12 +382,18 @@ export default function MarketplaceOrdersPage() {
         },
       });
 
-      flash(setSuccessMessage, `Escrow refunded for order ${refundOrder.order_number}.`);
+      flash(
+        setSuccessMessage,
+        refundToBuyer
+          ? `${refundOrder.order_number} cancelled; ${formatNaira(Number(result.refunded) || 0)} refunded to the buyer's wallet.`
+          : `${refundOrder.order_number} cancelled; the deposit went to the company.`,
+      );
       setRefundOrder(null);
       setRefundReason("");
+      setRefundToBuyer(false);
       await loadData();
     } catch (err) {
-      flash(setErrorMessage, (err as Error).message || "Escrow refund failed.");
+      flash(setErrorMessage, (err as Error).message || "Could not cancel the order.");
     } finally {
       setSubmittingRefund(false);
     }
@@ -343,9 +408,13 @@ export default function MarketplaceOrdersPage() {
       "Buyer Email": buyerMap[o.buyer_id]?.email || "—",
       Stall: stallNameMap[o.stall_id] || "—",
       Total: o.total,
-      "Escrow Upfront": o.escrow_upfront,
-      "Escrow Released": o.escrow_released,
-      Status: o.status,
+      "Supplier Total": o.supplier_total,
+      Margin: Number(o.total) - Number(o.supplier_total),
+      Deposit: o.escrow_upfront,
+      "Deposit Forfeited": o.forfeited_amount,
+      "Balance Due": o.status === "delivered" ? getBalanceDue(o) : "",
+      "Balance Paid": o.balance_paid,
+      Status: describeOrderStatus(o),
       Created: formatDate(o.created_at),
     }));
 
@@ -368,11 +437,23 @@ export default function MarketplaceOrdersPage() {
             Marketplace Orders
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Oversight of bulk orders, escrow holds &amp; settlement. Force-release or refund held escrow.
+            One order per vendor. Deposits, NDC checks, balances, late-payment deductions and payouts.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleRunOverdue}
+            disabled={runningOverdue}
+            title="Apply late-payment deductions and expire unpaid checkouts now"
+            className="gap-1.5 text-xs font-semibold"
+          >
+            <Clock className={cn("w-3.5 h-3.5", runningOverdue && "animate-spin")} />
+            Run late-payment check
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -397,6 +478,8 @@ export default function MarketplaceOrdersPage() {
         </div>
       </div>
 
+      {canManage && <MarginSettingsCard />}
+
       <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between p-3 rounded-xl bg-card border border-border">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
@@ -415,8 +498,8 @@ export default function MarketplaceOrdersPage() {
             </SelectTrigger>
             <SelectContent>
               {ORDER_STATUS_OPTIONS.map((opt) => (
-                <SelectItem key={opt} value={opt} className="text-xs">
-                  {opt === "all" ? "All Statuses" : opt}
+                <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                  {opt.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -441,8 +524,8 @@ export default function MarketplaceOrdersPage() {
                 <TableHead className="px-4 py-3 font-medium">Buyer</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Stall</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Total</TableHead>
-                <TableHead className="px-4 py-3 font-medium">Escrow Upfront</TableHead>
-                <TableHead className="px-4 py-3 font-medium">Escrow Released</TableHead>
+                <TableHead className="px-4 py-3 font-medium">Deposit</TableHead>
+                <TableHead className="px-4 py-3 font-medium">Balance</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Status</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Created</TableHead>
                 <TableHead className="px-4 py-3 text-right font-medium">Actions</TableHead>
@@ -469,19 +552,46 @@ export default function MarketplaceOrdersPage() {
                     </TableCell>
                     <TableCell className="px-4 py-3 font-mono text-xs text-blue-400">
                       {formatNaira(Number(order.escrow_upfront) || 0)}
+                      {Number(order.forfeited_amount) > 0 && (
+                        <div className="text-[11px] text-amber-400">
+                          −{formatNaira(Number(order.forfeited_amount))} forfeited
+                        </div>
+                      )}
                     </TableCell>
-                    <TableCell className="px-4 py-3 font-mono text-xs text-emerald-400">
-                      {formatNaira(Number(order.escrow_released) || 0)}
+                    <TableCell className="px-4 py-3 font-mono text-xs">
+                      {order.status === "delivered" ? (
+                        <>
+                          <div className="text-foreground">{formatNaira(getBalanceDue(order))}</div>
+                          <div
+                            className={cn(
+                              "flex items-center gap-1 text-[11px]",
+                              order.balance_due_at && new Date(order.balance_due_at).getTime() < Date.now()
+                                ? "text-destructive"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            <Clock className="w-3 h-3" />
+                            {order.balance_due_at ? formatDate(order.balance_due_at) : "—"}
+                          </div>
+                        </>
+                      ) : order.status === "completed" ? (
+                        <span className="text-emerald-400">Paid {formatNaira(Number(order.balance_paid) || 0)}</span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       <span
                         className={cn(
-                          "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase",
+                          "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border",
                           statusBadgeClass[order.status] || "bg-muted text-muted-foreground border-border",
                         )}
                       >
-                        {order.status}
+                        {describeOrderStatus(order)}
                       </span>
+                      {order.status === "disputed" && order.rejection_reason && (
+                        <div className="mt-1 max-w-[180px] text-[11px] text-muted-foreground">{order.rejection_reason}</div>
+                      )}
                     </TableCell>
                     <TableCell className="px-4 py-3 text-xs text-muted-foreground">
                       {formatDate(order.created_at)}
@@ -497,17 +607,32 @@ export default function MarketplaceOrdersPage() {
                         >
                           <Eye className="w-3 h-3" /> View
                         </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={!canManage || isBusy || order.status === "completed" || order.status === "cancelled"}
-                          onClick={() => handleForceRelease(order)}
-                          className="h-7 px-2 text-[11px] gap-1 border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
-                        >
-                          {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Unlock className="w-3 h-3" />}
-                          Release
-                        </Button>
+                        {order.status === "paid" && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={!canManage || isBusy}
+                            onClick={() => handleAcceptAtNdc(order)}
+                            title="Accept the delivery on behalf of the NDC"
+                            className="h-7 px-2 text-[11px] gap-1 border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
+                          >
+                            {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+                            Accept
+                          </Button>
+                        )}
+                        {order.status === "delivered" && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleWhatsApp(order)}
+                            title="Send the buyer a balance reminder on WhatsApp"
+                            className="h-7 px-2 text-[11px] gap-1 border-green-600/30 text-green-500 hover:bg-green-500/10"
+                          >
+                            <MessageCircle className="w-3 h-3" /> WhatsApp
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           size="sm"
@@ -516,10 +641,11 @@ export default function MarketplaceOrdersPage() {
                           onClick={() => {
                             setRefundOrder(order);
                             setRefundReason("");
+                            setRefundToBuyer(false);
                           }}
                           className="h-7 px-2 text-[11px] gap-1 border-destructive/30 text-destructive hover:bg-destructive/10"
                         >
-                          <Undo2 className="w-3 h-3" /> Refund
+                          <Undo2 className="w-3 h-3" /> Cancel
                         </Button>
                       </div>
                     </TableCell>
@@ -570,7 +696,7 @@ export default function MarketplaceOrdersPage() {
                         <TableRow>
                           <TableHead className="px-3 py-2 font-medium">Type</TableHead>
                           <TableHead className="px-3 py-2 font-medium">Amount</TableHead>
-                          <TableHead className="px-3 py-2 font-medium">Balance After</TableHead>
+                          <TableHead className="px-3 py-2 font-medium">To</TableHead>
                           <TableHead className="px-3 py-2 font-medium">Status</TableHead>
                           <TableHead className="px-3 py-2 font-medium">Date</TableHead>
                         </TableRow>
@@ -591,8 +717,8 @@ export default function MarketplaceOrdersPage() {
                             <TableCell className="px-3 py-2 font-mono text-xs text-foreground">
                               {formatNaira(Number(entry.amount) || 0)}
                             </TableCell>
-                            <TableCell className="px-3 py-2 font-mono text-xs text-muted-foreground">
-                              {formatNaira(Number(entry.balance_after) || 0)}
+                            <TableCell className="px-3 py-2 text-xs text-muted-foreground">
+                              {entry.bucket || "—"}
                             </TableCell>
                             <TableCell className="px-3 py-2 text-xs text-foreground">{entry.status}</TableCell>
                             <TableCell className="px-3 py-2 text-xs text-muted-foreground">
@@ -672,24 +798,40 @@ export default function MarketplaceOrdersPage() {
           <DialogHeader>
             <DialogTitle className="text-sm flex items-center gap-1.5">
               <ShieldAlert className="w-4 h-4 text-destructive" />
-              Refund Escrow
+              Cancel Order
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Refunding returns the held escrow to the buyer and cancels order{" "}
-              <span className="font-semibold text-foreground">{refundOrder?.order_number}</span>. This action is
-              irreversible.
+              Cancels order <span className="font-semibold text-foreground">{refundOrder?.order_number}</span> and
+              returns its stock to the vendor. Under the normal rule the buyer's deposit goes to the company. This
+              cannot be undone.
             </DialogDescription>
           </DialogHeader>
 
+          <div className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
+            <div>
+              <Label htmlFor="refund-switch" className="text-xs font-semibold">
+                Refund the deposit to the buyer instead
+              </Label>
+              <p className="text-[11px] text-muted-foreground">
+                Exception only (e.g. the vendor closed). Credits{" "}
+                {refundOrder
+                  ? formatNaira(Number(refundOrder.escrow_upfront) - Number(refundOrder.forfeited_amount || 0))
+                  : ""}{" "}
+                to the buyer's wallet.
+              </p>
+            </div>
+            <Switch id="refund-switch" checked={refundToBuyer} onCheckedChange={setRefundToBuyer} />
+          </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="refund-reason" className="text-xs">
-              Refund Reason <span className="text-destructive">*</span>
+              Reason <span className="text-destructive">*</span>
             </Label>
             <Textarea
               id="refund-reason"
               value={refundReason}
               onChange={(e) => setRefundReason(e.target.value)}
-              placeholder="e.g. Dispute upheld — goods not delivered as specified."
+              placeholder="e.g. Vendor stopped trading."
               className="text-xs min-h-[72px]"
             />
           </div>
@@ -714,7 +856,7 @@ export default function MarketplaceOrdersPage() {
               className="text-xs font-semibold gap-1.5"
             >
               {submittingRefund ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Undo2 className="w-3.5 h-3.5" />}
-              Confirm Refund
+              {refundToBuyer ? "Cancel & refund" : "Cancel order"}
             </Button>
           </DialogFooter>
         </DialogContent>
