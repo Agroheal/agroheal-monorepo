@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   CalendarDays,
+  CheckCircle2,
+  ShoppingCart,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -19,19 +21,26 @@ import { MarketplaceTierBadge } from "@/components/marketplace/MarketplaceTierBa
 import { MarketplaceEmptyState } from "@/components/marketplace/MarketplaceEmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { showToast } from "@/components/ui/ToastComponent";
 import { formatNaira } from "@shared/businessRules";
-import type { MarketplaceProduct, MarketplaceStall } from "@shared";
+import {
+  MARKETPLACE_ESCROW_UPFRONT_PERCENT,
+  type MarketplaceProduct,
+  type MarketplaceStall,
+} from "@shared";
 
 export default function MarketplaceProductDetail() {
   const { slug } = useParams<{ slug: string }>();
   const addToCart = useMarketplaceStore((s) => s.addToCart);
+  const cart = useMarketplaceStore((s) => s.cart);
+  const navigate = useNavigate();
 
   const [product, setProduct] = useState<MarketplaceProduct | null>(null);
   const [stall, setStall] = useState<MarketplaceStall | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeImage, setActiveImage] = useState(0);
-  const [quantity, setQuantity] = useState(1);
+  const [qtyText, setQtyText] = useState("1");
+  /** Quantity in the cart right after "Join the Order" (shows the confirmation). */
+  const [justAdded, setJustAdded] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -45,7 +54,8 @@ export default function MarketplaceProductDetail() {
       setProduct(null);
       setStall(null);
       setActiveImage(0);
-      setQuantity(1);
+      setQtyText("1");
+      setJustAdded(null);
 
       const { data: productRow } = await supabase
         .from("marketplace_products")
@@ -82,17 +92,30 @@ export default function MarketplaceProductDetail() {
 
   const gallery = product?.images?.length ? product.images : [];
   const inStock = !!product && product.status === "active" && product.available_quantity > 0;
-  const maxQty = product && product.available_quantity > 0 ? product.available_quantity : undefined;
+  const stock = product ? Math.floor(product.available_quantity) : 0;
+  const inCart = product ? (cart.find((c) => c.product.id === product.id)?.quantity ?? 0) : 0;
+  // How many more this buyer can still add (stock minus what is already in the cart).
+  const remaining = Math.max(stock - inCart, 0);
+  const canAdd = inStock && remaining > 0;
 
   const clampQty = (value: number) => {
     const next = Math.max(1, Math.floor(Number.isFinite(value) ? value : 1));
-    return maxQty ? Math.min(next, maxQty) : next;
+    return remaining > 0 ? Math.min(next, remaining) : 1;
   };
 
+  // The box keeps what the buyer types (so they can clear it and type "5");
+  // the real quantity is the cleaned-up number.
+  const quantity = clampQty(Number.parseInt(qtyText, 10));
+  const setQuantity = (n: number) => setQtyText(String(clampQty(n)));
+
+  const lineTotal = product ? quantity * product.price_per_unit : 0;
+  const depositNow = (lineTotal * MARKETPLACE_ESCROW_UPFRONT_PERCENT) / 100;
+
   const handleAddToCart = () => {
-    if (!product || !inStock) return;
-    addToCart(product, quantity);
-    showToast({ variant: "success", title: "Added to cart" });
+    if (!product || !canAdd) return;
+    const nowInCart = addToCart(product, quantity);
+    setJustAdded(nowInCart);
+    setQtyText("1");
   };
 
   if (loading) {
@@ -212,22 +235,20 @@ export default function MarketplaceProductDetail() {
               </span>
             )}
 
-            <div className="mt-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-              <div className="flex items-end justify-between">
-                <div>
-                  <p className="text-2xl font-bold text-emerald-700">
+            <div className="mt-5 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+                <div className="min-w-0">
+                  <p className="break-words text-2xl font-bold text-emerald-700 sm:text-3xl">
                     {formatNaira(product.price_per_unit)}
                   </p>
                   <p className="text-xs text-gray-400">per {product.unit}</p>
                 </div>
                 <span
-                  className={`text-xs font-medium ${
-                    inStock ? "text-gray-500" : "text-red-500"
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                    inStock ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"
                   }`}
                 >
-                  {inStock
-                    ? `${product.available_quantity} ${product.unit} available`
-                    : "Out of stock"}
+                  {inStock ? `${stock} ${product.unit} available` : "Out of stock"}
                 </span>
               </div>
 
@@ -243,44 +264,119 @@ export default function MarketplaceProductDetail() {
                 </div>
               )}
 
-              <div className="mt-5 flex items-center gap-3">
-                <div className="flex items-center gap-2">
+              {inCart > 0 && justAdded === null && (
+                <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                  You already have {inCart} {product.unit} of this in your cart.
+                </p>
+              )}
+
+              {canAdd ? (
+                <div className="mt-5 space-y-4 border-t border-gray-100 pt-4">
+                  {/* Quantity counter */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label htmlFor="mp-qty" className="text-sm font-medium text-gray-700">
+                      How many {product.unit}?
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label="Decrease quantity"
+                        disabled={quantity <= 1}
+                        onClick={() => setQuantity(quantity - 1)}
+                        className="h-10 w-10 rounded-xl"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </Button>
+                      <Input
+                        id="mp-qty"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={qtyText}
+                        onChange={(e) => setQtyText(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        onBlur={() => setQtyText(String(quantity))}
+                        className="h-10 w-16 rounded-xl text-center text-base"
+                        aria-describedby="mp-qty-help"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label="Increase quantity"
+                        disabled={quantity >= remaining}
+                        onClick={() => setQuantity(quantity + 1)}
+                        className="h-10 w-10 rounded-xl"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  <p id="mp-qty-help" className="-mt-2 text-xs text-gray-500">
+                    You can add up to {remaining} {product.unit}
+                    {inCart > 0 ? " more" : ""}.
+                  </p>
+
+                  {/* What it costs */}
+                  <dl className="space-y-1.5 rounded-xl bg-gray-50 p-3 text-sm">
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-gray-600">
+                        Total ({quantity} × {formatNaira(product.price_per_unit)})
+                      </dt>
+                      <dd className="font-semibold text-gray-900">{formatNaira(lineTotal)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-gray-600">Pay now ({MARKETPLACE_ESCROW_UPFRONT_PERCENT}% deposit)</dt>
+                      <dd className="font-semibold text-emerald-700">{formatNaira(depositNow)}</dd>
+                    </div>
+                    <p className="pt-1 text-xs text-gray-500">
+                      The rest is paid within 48 hours after the pickup centre (NDC) has checked your goods.
+                    </p>
+                  </dl>
+
                   <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label="Decrease quantity"
-                    onClick={() => setQuantity((q) => clampQty(q - 1))}
-                    className="rounded-xl"
+                    onClick={handleAddToCart}
+                    className="h-11 w-full rounded-xl bg-emerald-600 text-base font-semibold hover:bg-emerald-700"
                   >
-                    <Minus className="h-4 w-4" />
-                  </Button>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={maxQty}
-                    value={quantity}
-                    onChange={(e) => setQuantity(clampQty(Number(e.target.value)))}
-                    className="w-16 rounded-xl text-center"
-                  />
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label="Increase quantity"
-                    onClick={() => setQuantity((q) => clampQty(q + 1))}
-                    className="rounded-xl"
-                  >
-                    <Plus className="h-4 w-4" />
+                    <ShoppingCart className="h-4 w-4" />
+                    Join the Order
                   </Button>
                 </div>
+              ) : (
+                <p className="mt-5 border-t border-gray-100 pt-4 text-sm text-gray-600">
+                  {inStock
+                    ? "You already have all the available stock of this product in your cart."
+                    : "This product is out of stock right now."}
+                </p>
+              )}
 
-                <Button
-                  onClick={handleAddToCart}
-                  disabled={!inStock}
-                  className="flex-1 rounded-xl bg-emerald-600 font-semibold hover:bg-emerald-700"
+              {/* Confirmation after adding */}
+              {justAdded !== null && (
+                <div
+                  role="status"
+                  className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3"
                 >
-                  Join the Order
-                </Button>
-              </div>
+                  <p className="flex items-center gap-2 text-sm font-medium text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    Added. You now have {justAdded} {product.unit} in your cart.
+                  </p>
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <Button
+                      className="rounded-xl bg-emerald-600 hover:bg-emerald-700"
+                      onClick={() => navigate("/dashboard/marketplace/cart")}
+                    >
+                      Go to cart & checkout
+                    </Button>
+                    <Button asChild variant="outline" className="rounded-xl">
+                      <Link to="/marketplace">Keep shopping</Link>
+                    </Button>
+                  </div>
+                  <p className="mt-2 text-xs text-emerald-900/70">
+                    You will be asked to sign in if you are not signed in yet. Your cart is kept.
+                  </p>
+                </div>
+              )}
             </div>
 
             {product.description && (

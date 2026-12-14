@@ -136,6 +136,10 @@ export default function MarketplaceCart() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"
+                          disabled={
+                            item.product.available_quantity > 0 &&
+                            item.quantity >= item.product.available_quantity
+                          }
                           onClick={() =>
                             updateCartQty(
                               item.product.id,
