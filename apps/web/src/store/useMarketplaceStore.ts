@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import { supabase } from "@/lib/supabaseClient";
 import type {
   MarketplaceStall,
@@ -68,7 +69,8 @@ export interface MarketplaceState {
   fetchStandards: (stallId: string) => Promise<void>;
   addStandard: (payload: Omit<StallStandard, "id" | "created_at">) => Promise<void>;
 
-  addToCart: (product: MarketplaceProduct, quantity?: number) => void;
+  /** Adds to the cart (capped at stock). Returns the quantity now in the cart. */
+  addToCart: (product: MarketplaceProduct, quantity?: number) => number;
   updateCartQty: (productId: string, quantity: number) => void;
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
@@ -78,7 +80,9 @@ export interface MarketplaceState {
   fetchStallOrders: (stallId: string) => Promise<void>;
 }
 
-export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
+export const useMarketplaceStore = create<MarketplaceState>()(
+  persist(
+  (set, get) => ({
   stalls: [],
   products: [],
   ndcCentres: [],
@@ -265,19 +269,28 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
   addToCart: (product, quantity = 1) => {
     // Products from any number of vendors can sit in one cart; checkout
     // splits it into one order per vendor.
+    // Never more than the seller has in stock.
     const cart = get().cart.map((c) => ({ ...c }));
     const existing = cart.find((c) => c.product.id === product.id);
+    const wanted = (existing?.quantity ?? 0) + Math.max(1, Math.floor(quantity));
+    const finalQty = capToStock(wanted, product.available_quantity);
     if (existing) {
-      existing.quantity += quantity;
+      existing.quantity = finalQty;
+      existing.product = product; // refresh price/stock snapshot
     } else {
-      cart.push({ product, quantity, stallId: product.stall_id });
+      cart.push({ product, quantity: finalQty, stallId: product.stall_id });
     }
     set({ cart });
+    return finalQty;
   },
 
   updateCartQty: (productId, quantity) => {
     const cart = get()
-      .cart.map((c) => (c.product.id === productId ? { ...c, quantity } : c))
+      .cart.map((c) =>
+        c.product.id === productId
+          ? { ...c, quantity: capToStock(Math.floor(quantity), c.product.available_quantity) }
+          : c,
+      )
       .filter((c) => c.quantity > 0);
     set({ cart });
   },
@@ -315,7 +328,7 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
         .from("ndc_centres")
         .select("id")
         .eq("operator_id", operatorId);
-      const centreIds = (centres || []).map((c: any) => c.id);
+      const centreIds = ((centres as { id: string }[] | null) || []).map((c) => c.id);
       if (!centreIds.length) {
         set({ ndcOrders: [], ordersLoading: false });
         return;
@@ -349,7 +362,26 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
       set({ ordersLoading: false });
     }
   },
-}));
+  }),
+  {
+    // Keep only the cart between visits (so a refresh or logging in does not
+    // empty it). Prices are re-checked by the server at checkout.
+    name: "agroheal-marketplace-cart",
+    version: 1,
+    partialize: (state) => ({ cart: state.cart }),
+  },
+  ),
+);
+
+/** Caps a cart quantity at the stock the seller listed (if any). */
+function capToStock(quantity: number, stock: number | null | undefined): number {
+  const q = Number.isFinite(quantity) ? quantity : 0;
+  return stock != null && stock > 0 ? Math.min(q, Math.floor(stock)) : q;
+}
+
+type StallRow = NonNullable<MarketplaceOrderWithItems["stall"]>;
+type NdcRow = NonNullable<MarketplaceOrderWithItems["ndc"]>;
+type ProductNameRow = { id: string; name: string; unit: string };
 
 // Attach stall, NDC, line items (with product names) and the order timeline.
 async function enrichOrders(list: MarketplaceOrder[]): Promise<MarketplaceOrderWithItems[]> {
@@ -362,7 +394,7 @@ async function enrichOrders(list: MarketplaceOrder[]): Promise<MarketplaceOrderW
     supabase.from("marketplace_stalls").select("id, display_name, slug, tier").in("id", stallIds),
     ndcIds.length
       ? supabase.from("ndc_centres").select("id, name, address").in("id", ndcIds)
-      : Promise.resolve({ data: [] as any[] }),
+      : Promise.resolve({ data: [] as NdcRow[] }),
     supabase.from("marketplace_order_items").select("*").in("order_id", orderIds),
     supabase
       .from("marketplace_order_events")
@@ -375,11 +407,11 @@ async function enrichOrders(list: MarketplaceOrder[]): Promise<MarketplaceOrderW
   const productIds = Array.from(new Set(items.map((i) => i.product_id)));
   const { data: products } = productIds.length
     ? await supabase.from("marketplace_products").select("id, name, unit").in("id", productIds)
-    : { data: [] as any[] };
+    : { data: [] as ProductNameRow[] };
 
-  const stallMap = new Map((stallsRes.data || []).map((s: any) => [s.id, s]));
-  const ndcMap = new Map((ndcRes.data || []).map((n: any) => [n.id, n]));
-  const productMap = new Map((products || []).map((p: any) => [p.id, p]));
+  const stallMap = new Map(((stallsRes.data as StallRow[] | null) || []).map((s) => [s.id, s]));
+  const ndcMap = new Map(((ndcRes.data as NdcRow[] | null) || []).map((n) => [n.id, n]));
+  const productMap = new Map(((products as ProductNameRow[] | null) || []).map((p) => [p.id, p]));
   const events = (eventsRes.data as MarketplaceOrderEvent[]) || [];
 
   return list.map((o) => ({

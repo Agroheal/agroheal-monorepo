@@ -41,15 +41,17 @@ export function MarketplaceProductCard({
             {product.category}
           </span>
         )}
-        <div className="mt-auto flex items-end justify-between pt-3">
-          <div>
-            <p className="text-sm font-bold text-emerald-700">
-              {formatNaira(product.price_per_unit)}
-            </p>
-            <p className="text-[11px] text-gray-400">per {product.unit}</p>
-          </div>
-          <span className="text-[11px] text-gray-500">
-            {product.available_quantity} {product.unit} available
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1 pt-3">
+          <p className="min-w-0 break-words text-sm font-bold text-emerald-700">
+            {formatNaira(product.price_per_unit)}
+            <span className="ml-1 text-[11px] font-normal text-gray-400">/ {product.unit}</span>
+          </p>
+          <span
+            className={`text-[11px] ${product.available_quantity > 0 ? "text-gray-500" : "text-red-500"}`}
+          >
+            {product.available_quantity > 0
+              ? `${product.available_quantity} ${product.unit} left`
+              : "Out of stock"}
           </span>
         </div>
       </div>
