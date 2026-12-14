@@ -86,322 +86,6 @@ async function ensureFlutterwaveScript(): Promise<boolean> {
   });
 }
 
-async function recordSubscriptionWithFarmGroupSplit({
-  userId,
-  checkoutId,
-  amount,
-  slotPrice,
-  slots,
-  category,
-  isStarterPack,
-  isCombo,
-  isGreenCardOnly,
-  isFirstSlotPurchase,
-}: {
-  userId: string;
-  checkoutId: string;
-  amount: number;
-  slotPrice: number;
-  slots: number;
-  category: string;
-  isStarterPack: boolean;
-  isCombo?: boolean;
-  isGreenCardOnly?: boolean;
-  isFirstSlotPurchase?: boolean;
-}) {
-  const nextPaymentDate = new Date();
-  nextPaymentDate.setDate(nextPaymentDate.getDate() + 365);
-  const DEFAULT_GROUP_ID = "230ab237-0770-4dce-84fe-221f224276bc"; // Pioneers Farm [Mushroom Village]
-
-  // If user only bought green card without combo or slots, return early
-  if (isGreenCardOnly || (!isStarterPack && !isCombo && slots === 0)) {
-    return;
-  }
-
-  // If pure starter pack product purchase
-  if (isStarterPack) {
-    let productCode = "SP-MUSH-100G";
-    let productId: string | null = null;
-    let pvEarned = amount;
-    let productName = "Mushroom Power 100g";
-
-    try {
-      const { data: prod } = await supabase
-        .from("products")
-        .select("id, code, name, price, pv")
-        .eq("category", "STARTER_PACK")
-        .eq("is_active", true)
-        .limit(1)
-        .maybeSingle();
-
-      if (prod) {
-        productId = prod.id;
-        productCode = prod.code || productCode;
-        pvEarned = Number(prod.pv) || pvEarned;
-        productName = prod.name || productName;
-      }
-    } catch (e) {
-      console.warn("Could not query products table, falling back to default starter pack code:", e);
-    }
-
-    try {
-      if (checkoutId) {
-        const { data: existingOrder } = await supabase
-          .from("orders")
-          .select("id")
-          .eq("transaction_id", checkoutId)
-          .maybeSingle();
-
-        if (existingOrder) {
-          await supabase
-            .from("profiles")
-            .update({ has_purchased_starter_pack: true, is_wealth_creation_active: true })
-            .eq("id", userId);
-          return;
-        }
-      }
-
-      await supabase.from("orders").insert([
-        {
-          user_id: userId,
-          transaction_id: checkoutId,
-          product_id: productId,
-          product_code: productCode,
-          quantity: 1,
-          unit_price: amount,
-          total_price: amount,
-          pv_earned: pvEarned,
-          status: "PAID",
-          notes: `Starter Pack Activation: ${productName} (${productCode})`,
-        },
-      ]);
-    } catch (orderErr) {
-      console.error("Failed to insert into orders table:", orderErr);
-    }
-
-    await supabase
-      .from("profiles")
-      .update({ has_purchased_starter_pack: true, is_wealth_creation_active: true })
-      .eq("id", userId);
-
-    return;
-  }
-
-  // If Combo or First Slot Purchase, allocate Starter Pack (Mushroom Power 100g) as part of the package
-  if (isCombo || isFirstSlotPurchase) {
-    let productId: string | null = null;
-    let productCode = "SP-MUSH-100G";
-    let productName = "Mushroom Power 100g";
-    let pvEarned = 5000;
-
-    try {
-      const { data: prod } = await supabase
-        .from("products")
-        .select("id, code, name, price, pv")
-        .eq("code", "SP-MUSH-100G")
-        .maybeSingle();
-
-      if (prod) {
-        productId = prod.id;
-        productCode = prod.code || productCode;
-        pvEarned = Number(prod.pv) || pvEarned;
-        productName = prod.name || productName;
-      }
-    } catch (e) {
-      console.warn("Could not query products table for SP-MUSH-100G:", e);
-    }
-
-    try {
-      if (checkoutId) {
-        const { data: existingOrder } = await supabase
-          .from("orders")
-          .select("id")
-          .eq("transaction_id", checkoutId)
-          .maybeSingle();
-
-        if (existingOrder) {
-          await supabase
-            .from("profiles")
-            .update({ has_purchased_starter_pack: true, is_wealth_creation_active: true })
-            .eq("id", userId);
-          return;
-        }
-      }
-
-      await supabase.from("orders").insert([
-        {
-          user_id: userId,
-          transaction_id: checkoutId,
-          product_id: productId,
-          product_code: productCode,
-          quantity: 1,
-          unit_price: 5000,
-          total_price: 5000,
-          pv_earned: pvEarned,
-          status: "PAID",
-          notes: `Starter Pack: ${productName} (${productCode}) included in package`,
-        },
-      ]);
-    } catch (orderErr) {
-      console.warn("Could not record starter pack order:", orderErr);
-    }
-
-    await supabase
-      .from("profiles")
-      .update({ has_purchased_starter_pack: true, is_wealth_creation_active: true })
-      .eq("id", userId);
-  }
-
-  // Farm Slot Allocation (Strictly Mushroom Village with Sponsor Group & 1,000-slot overflow clusters)
-  try {
-    let targetGroupId = DEFAULT_GROUP_ID;
-
-    // 1. Fetch sponsor/referrer to link to their Mushroom Village cluster
-    const { data: userProfile } = await supabase
-      .from("profiles")
-      .select("referred_by, sponsor_id")
-      .eq("id", userId)
-      .maybeSingle();
-
-    const sponsorId = userProfile?.sponsor_id || userProfile?.referred_by;
-    if (sponsorId) {
-      // 1a. Check if sponsor coordinates a Mushroom Village farm group
-      const { data: coordGroup } = await supabase
-        .from("farm_groups")
-        .select("id, name")
-        .eq("coordinator_id", sponsorId)
-        .eq("project_category", "Mushroom Village")
-        .maybeSingle();
-
-      if (coordGroup?.id) {
-        targetGroupId = coordGroup.id;
-      } else {
-        // 1b. Check if sponsor has slots in a Mushroom Village farm group
-        const { data: sponsorSlot } = await supabase
-          .from("slot_subscriptions")
-          .select("farm_group_id")
-          .eq("user_id", sponsorId)
-          .eq("status", "active")
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (sponsorSlot?.farm_group_id) {
-          targetGroupId = sponsorSlot.farm_group_id;
-        }
-      }
-    }
-
-    // 2. Fetch base group details
-    const { data: baseGroup } = await supabase
-      .from("farm_groups")
-      .select("id, name, slug, coordinator_id, project_category")
-      .eq("id", targetGroupId)
-      .maybeSingle();
-
-    if (baseGroup) {
-      const baseRootName = baseGroup.name.replace(/\s*\(\d+\)$/, "").trim();
-      const baseRootSlug = (baseGroup.slug || "mushroom-farm").replace(/-\d+$/, "").trim();
-
-      // Find all clusters in this family
-      const { data: familyClusters } = await supabase
-        .from("farm_groups")
-        .select("id, name, slug, coordinator_id")
-        .ilike("name", `${baseRootName}%`)
-        .order("created_at", { ascending: true });
-
-      const clustersList = familyClusters && familyClusters.length > 0 ? familyClusters : [baseGroup];
-      let resolvedGroupId: string | null = null;
-
-      for (const cluster of clustersList) {
-        const { data: subs } = await supabase
-          .from("slot_subscriptions")
-          .select("slots")
-          .eq("farm_group_id", cluster.id)
-          .eq("status", "active");
-
-        const totalSlots = (subs || []).reduce((acc: number, curr: any) => acc + (Number(curr.slots) || 1), 0);
-        if (totalSlots + slots <= 1000) {
-          resolvedGroupId = cluster.id;
-          break;
-        }
-      }
-
-      if (resolvedGroupId) {
-        targetGroupId = resolvedGroupId;
-      } else {
-        // All existing clusters are full (>= 1,000 slots) -> create the next overflow cluster!
-        const nextIndex = clustersList.length + 1;
-        const nextClusterName = `${baseRootName} (${nextIndex})`;
-        const nextClusterSlug = `${baseRootSlug}-${nextIndex}`;
-
-        const { data: newCluster } = await supabase
-          .from("farm_groups")
-          .insert([
-            {
-              name: nextClusterName,
-              slug: nextClusterSlug,
-              project_category: "Mushroom Village",
-              coordinator_id: baseGroup.coordinator_id || null,
-              description: `Sub-Cluster ${nextIndex} for ${baseRootName} (Capacity: 1,000 slots)`,
-            },
-          ])
-          .select("id")
-          .single();
-
-        if (newCluster?.id) {
-          targetGroupId = newCluster.id;
-        }
-      }
-    }
-
-    if (checkoutId) {
-      const { data: existingSlot } = await supabase
-        .from("slot_subscriptions")
-        .select("id")
-        .eq("checkout_id", checkoutId)
-        .maybeSingle();
-
-      if (existingSlot) {
-        return;
-      }
-    }
-
-    await supabase.from("slot_subscriptions").insert([
-      {
-        user_id: userId,
-        checkout_id: checkoutId,
-        amount: amount,
-        slotprice: slotPrice,
-        status: "active",
-        slots: slots,
-        last_payment_date: new Date().toISOString(),
-        next_payment_date: nextPaymentDate.toISOString(),
-        project_category: category || "Mushroom Village",
-        farm_group_id: targetGroupId,
-        is_starter_pack: false,
-      },
-    ]);
-  } catch (farmErr) {
-    console.warn("Farm group slot assignment fallback:", farmErr);
-    await supabase.from("slot_subscriptions").insert([
-      {
-        user_id: userId,
-        checkout_id: checkoutId,
-        amount: amount,
-        slotprice: slotPrice,
-        status: "active",
-        slots: slots,
-        last_payment_date: new Date().toISOString(),
-        next_payment_date: nextPaymentDate.toISOString(),
-        project_category: category || "Mushroom Village",
-        farm_group_id: DEFAULT_GROUP_ID,
-        is_starter_pack: false,
-      },
-    ]);
-  }
-}
-
 const Checkout = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -947,7 +631,7 @@ const Checkout = () => {
           p_user_id: user.id,
           p_checkout_id: String(order.id),
           p_amount: totalPrice,
-          p_slots: isStarterPack ? 0 : slotQuantity,
+          p_slots: (isStarterPack || isInstalmentInitial) ? 0 : slotQuantity, // instalments get slots via server settlement, not here
           p_slot_price: SLOT_UNIT_PRICE,
           p_category: category,
         }
@@ -1001,44 +685,19 @@ const Checkout = () => {
         return;
       }
 
+      // The server is the only place that activates Green Cards, slots and
+      // commissions. If settlement could not be reached, do NOT write those
+      // records from the browser — the dashboard's verify-pending check and the
+      // gateway webhook complete it server-side.
       if (!settled) {
-        console.warn("[Checkout] Centralized wallet settlement unavailable after 3 attempts; falling back to direct database state update.");
-        if (!isGreenCardOnly && !isStarterPack && (slotQuantity > 0 || isCombo)) {
-          await recordSubscriptionWithFarmGroupSplit({
-            userId: user.id,
-            checkoutId: order.id,
-            amount: isCombo ? entryPricing.farmSlotPrice : totalPrice,
-            slotPrice: SLOT_UNIT_PRICE,
-            slots: (isGreenCardOnly || isStarterPack) ? 0 : Math.max(1, slotQuantity),
-            category: isCombo ? "Mushroom Village" : category,
-            isStarterPack,
-            isCombo,
-            isGreenCardOnly,
-            isFirstSlotPurchase,
-          });
-        }
-      }
-
-      if (!hasGreenCard && !isStarterPack) {
-        const expiresAt = new Date();
-        expiresAt.setFullYear(expiresAt.getFullYear() + 100);
-        await supabase.from("subscriptions").upsert(
-          [
-            {
-              user_id: user.id,
-              plan: "green_card",
-              status: "active",
-              started_at: new Date().toISOString(),
-              expires_at: expiresAt.toISOString(),
-            },
-          ],
-          { onConflict: "user_id" },
-        );
-        await supabase.from("profiles").update({
-          is_green_card_holder: true,
-          has_greencard: true,
-          greencard_status: "active",
-        }).eq("id", user.id);
+        console.warn("[Checkout] Wallet settlement not confirmed after 3 attempts; leaving it to server-side reconciliation.");
+        setWalletBalance((prev) => Math.max(0, prev - totalPrice));
+        toast({
+          title: "Payment received — activation pending",
+          description: "We could not confirm your activation yet. It will complete automatically; please refresh your dashboard in a few minutes or contact support.",
+        });
+        navigate("/dashboard");
+        return;
       }
 
       setWalletBalance((prev) => Math.max(0, prev - totalPrice));
@@ -1288,61 +947,27 @@ const Checkout = () => {
                   return;
                 }
 
+                // Never mark a payment paid or grant Green Card / slots from the
+                // browser: a failed settle can mean the server REJECTED the
+                // payment. Ask the server to verify with the gateway instead;
+                // the webhook and dashboard verify-pending finish the rest.
                 if (!settled) {
-                  console.warn("[Checkout] Centralized settlement unavailable after 3 attempts; invoking server verification fallback.");
+                  console.warn("[Checkout] Settlement not confirmed after 3 attempts; requesting server-side verification.");
+                  let verified = false;
                   try {
                     await apiClient.checkout.verify(order.id);
+                    verified = true;
                   } catch (vErr) {
-                    console.warn("[Checkout] Verify fallback notice:", vErr);
+                    console.warn("[Checkout] Server verification notice:", vErr);
                   }
-                  await supabase
-                    .from("transactions")
-                    .update({
-                      status: "paid",
-                      payment_reference: String(flwTransactionId),
-                    })
-                    .eq("id", order.id);
-
-                  if (!isGreenCardOnly && !isStarterPack && (slotQuantity > 0 || isCombo)) {
-                    try {
-                      await recordSubscriptionWithFarmGroupSplit({
-                        userId: order.user_id,
-                        checkoutId: order.id,
-                        amount: isCombo ? entryPricing.farmSlotPrice : totalPrice,
-                        slotPrice: SLOT_UNIT_PRICE,
-                        slots: (isGreenCardOnly || isStarterPack) ? 0 : Math.max(1, slotQuantity),
-                        category: isCombo ? "Mushroom Village" : category,
-                        isStarterPack,
-                        isCombo,
-                        isGreenCardOnly,
-                        isFirstSlotPurchase,
-                      });
-                    } catch (splitErr) {
-                      console.warn("[Checkout] Direct split notice:", splitErr);
-                    }
+                  if (!verified) {
+                    toast({
+                      title: "Payment received — activation pending",
+                      description: "We could not confirm your activation yet. It will complete automatically; please refresh your dashboard in a few minutes or contact support.",
+                    });
+                    setTimeout(() => { window.location.href = "/dashboard"; }, 800);
+                    return;
                   }
-                }
-
-                if (!hasGreenCard && !isStarterPack) {
-                  const expiresAt = new Date();
-                  expiresAt.setFullYear(expiresAt.getFullYear() + 100);
-                  await supabase.from("subscriptions").upsert(
-                    [
-                      {
-                        user_id: order.user_id,
-                        plan: "green_card",
-                        status: "active",
-                        started_at: new Date().toISOString(),
-                        expires_at: expiresAt.toISOString(),
-                      },
-                    ],
-                    { onConflict: "user_id" },
-                  );
-                  await supabase.from("profiles").update({
-                    is_green_card_holder: true,
-                    has_greencard: true,
-                    greencard_status: "active",
-                  }).eq("id", order.user_id);
                 }
 
                 if (isInstalmentInitial) {
