@@ -68,7 +68,7 @@ export default function MarketplaceBrowse() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 pt-24 md:pt-28">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Header */}
         <header className="mb-6">
@@ -102,14 +102,32 @@ export default function MarketplaceBrowse() {
           <Tabs
             value={tier}
             onValueChange={(value) => setTier(value as TierFilter)}
+            className="w-full sm:w-auto"
           >
-            <TabsList className="rounded-xl">
-              <TabsTrigger value="all">All</TabsTrigger>
-              <TabsTrigger value="organic">
-                {PRODUCT_TIER_LABELS.organic}
+            <TabsList className="w-full rounded-xl sm:w-auto">
+              <TabsTrigger
+                value="all"
+                className="flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm"
+              >
+                All
               </TabsTrigger>
-              <TabsTrigger value="verified">
-                {PRODUCT_TIER_LABELS.verified}
+              <TabsTrigger
+                value="organic"
+                className="flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm"
+              >
+                <span className="sm:hidden">Organic</span>
+                <span className="hidden sm:inline">
+                  {PRODUCT_TIER_LABELS.organic}
+                </span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="verified"
+                className="flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm"
+              >
+                <span className="sm:hidden">Verified</span>
+                <span className="hidden sm:inline">
+                  {PRODUCT_TIER_LABELS.verified}
+                </span>
               </TabsTrigger>
             </TabsList>
           </Tabs>

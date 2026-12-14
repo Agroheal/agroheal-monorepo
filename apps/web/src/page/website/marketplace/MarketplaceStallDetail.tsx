@@ -139,7 +139,7 @@ export default function MarketplaceStallDetail() {
 
   if (!stall) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-gray-50 pt-24 md:pt-28">
         <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:px-8">
           <MarketplaceEmptyState
             icon={PackageSearch}
@@ -157,7 +157,7 @@ export default function MarketplaceStallDetail() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 pt-24 md:pt-28">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <Link
           to="/marketplace"
