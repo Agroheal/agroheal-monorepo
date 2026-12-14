@@ -9,7 +9,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import apiClient from "@/lib/apiClient";
@@ -82,16 +81,15 @@ export default function MarketplaceCheckout() {
   const { cart, ndcCentres, fetchBrowse, clearCart } = useMarketplaceStore();
 
   const [ndcId, setNdcId] = useState("");
-  const [deliveryFee, setDeliveryFee] = useState("");
   const [processing, setProcessing] = useState(false);
 
   useEffect(() => {
     fetchBrowse();
   }, [fetchBrowse]);
 
+  // Display only — the order RPC recomputes every amount server-side.
   const subtotal = getCartTotal(cart);
-  const feeNum = Number(deliveryFee) || 0;
-  const total = subtotal + feeNum;
+  const total = subtotal;
   const upfront =
     (total * MARKETPLACE_ESCROW_UPFRONT_PERCENT) / 100;
   const balance = total - upfront;
@@ -116,7 +114,6 @@ export default function MarketplaceCheckout() {
       return;
     }
 
-    const uid: string = profile.id;
     const userEmail = profile?.email || session?.user?.email || "";
 
     setProcessing(true);
@@ -131,14 +128,12 @@ export default function MarketplaceCheckout() {
       }
 
       const res = await apiClient.marketplace.createOrder({
-        buyerId: uid,
         stallId,
         items: cart.map((c) => ({
           product_id: c.product.id,
           quantity: c.quantity,
         })),
         ndcId: ndcId || null,
-        deliveryFee: feeNum,
       });
 
       if (!res.success || !res.order_id) {
@@ -183,7 +178,6 @@ export default function MarketplaceCheckout() {
               const txId = response?.transaction_id ?? response?.id;
               const verify = await apiClient.marketplace.verifyUpfrontPayment({
                 reference: String(txId),
-                userId: uid,
                 orderId,
               });
               if (!verify.success) {
@@ -297,18 +291,6 @@ export default function MarketplaceCheckout() {
                 </select>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="delivery">Delivery fee (₦)</Label>
-                <Input
-                  id="delivery"
-                  type="number"
-                  min="0"
-                  value={deliveryFee}
-                  onChange={(e) => setDeliveryFee(e.target.value)}
-                  placeholder="0"
-                />
-              </div>
-
               {ndcId && (
                 <p className="flex items-center gap-1.5 text-xs text-gray-500">
                   <MapPin className="h-3.5 w-3.5 text-emerald-600" />
@@ -358,12 +340,6 @@ export default function MarketplaceCheckout() {
                 <span className="text-gray-500">Subtotal</span>
                 <span className="font-semibold text-gray-900">
                   {formatNaira(subtotal)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-500">Delivery fee</span>
-                <span className="font-semibold text-gray-900">
-                  {formatNaira(feeNum)}
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-gray-100 pt-4 text-sm">

@@ -802,19 +802,17 @@ export const apiClient = {
    * See docs/MARKETPLACE.md §5.
    */
   marketplace: {
+    // The buyer is the signed-in user (auth.uid() inside the RPC). Prices,
+    // totals and the upfront amount are all computed server-side.
     createOrder: async (params: {
-      buyerId: string;
       stallId: string;
       items: Array<{ product_id: string; quantity: number }>;
       ndcId?: string | null;
-      deliveryFee?: number;
     }) => {
       const { data, error } = await supabase.rpc("marketplace_create_order", {
-        p_buyer_id: params.buyerId,
         p_stall_id: params.stallId,
         p_items: params.items,
         p_ndc_id: params.ndcId ?? null,
-        p_delivery_fee: params.deliveryFee ?? 0,
       });
       if (error) throw new ApiError(error.message, 500, error);
       return data as {
@@ -828,9 +826,10 @@ export const apiClient = {
       };
     },
 
+    // The Edge Function identifies the buyer from the session JWT, which
+    // supabase.functions.invoke sends automatically.
     verifyUpfrontPayment: async (params: {
       reference: string;
-      userId: string;
       orderId: string;
     }) => {
       const { data, error } = await supabase.functions.invoke(
@@ -846,12 +845,14 @@ export const apiClient = {
       };
     },
 
-    releaseEscrow: async (orderId: string, actorId: string) => {
+    // Caller must be an admin or the order's NDC operator — checked in the
+    // RPC from auth.uid(), not from anything the browser sends.
+    releaseEscrow: async (orderId: string) => {
       const { data, error } = await supabase.rpc("marketplace_release_escrow", {
         p_order_id: orderId,
-        p_actor_id: actorId,
       });
       if (error) throw new ApiError(error.message, 500, error);
+      if (!data?.success) throw new ApiError(data?.message ?? "Could not release escrow", 400, data);
       return data as {
         success: boolean;
         message?: string;
@@ -860,13 +861,14 @@ export const apiClient = {
       };
     },
 
-    refundEscrow: async (orderId: string, actorId: string, reason?: string) => {
+    // Admin only — enforced in the RPC via auth.uid().
+    refundEscrow: async (orderId: string, reason?: string) => {
       const { data, error } = await supabase.rpc("marketplace_refund_escrow", {
         p_order_id: orderId,
-        p_actor_id: actorId,
         p_reason: reason ?? null,
       });
       if (error) throw new ApiError(error.message, 500, error);
+      if (!data?.success) throw new ApiError(data?.message ?? "Could not refund escrow", 400, data);
       return data as {
         success: boolean;
         message?: string;
@@ -877,13 +879,11 @@ export const apiClient = {
 
     setStallVerification: async (params: {
       stallId: string;
-      actorId: string;
       status: "pending" | "verified" | "rejected";
       organicCertRef?: string | null;
     }) => {
       const { data, error } = await supabase.rpc("marketplace_set_stall_verification", {
         p_stall_id: params.stallId,
-        p_actor_id: params.actorId,
         p_status: params.status,
         p_organic_cert_ref: params.organicCertRef ?? null,
       });

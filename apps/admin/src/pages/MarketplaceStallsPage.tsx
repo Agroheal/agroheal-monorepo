@@ -167,7 +167,6 @@ export default function MarketplaceStallsPage() {
     try {
       const { data, error } = await supabase.rpc("marketplace_set_stall_verification", {
         p_stall_id: stall.id,
-        p_actor_id: profile.id,
         p_status: status,
         p_organic_cert_ref: certRef,
       });

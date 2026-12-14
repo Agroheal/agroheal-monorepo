@@ -72,8 +72,8 @@ export interface MarketplaceState {
 
   fetchBuyerOrders: (userId: string) => Promise<void>;
   fetchNdcOrders: (operatorId: string) => Promise<void>;
-  releaseEscrow: (orderId: string, actorId: string) => Promise<void>;
-  refundEscrow: (orderId: string, actorId: string, reason?: string) => Promise<void>;
+  releaseEscrow: (orderId: string) => Promise<void>;
+  refundEscrow: (orderId: string, reason?: string) => Promise<void>;
 }
 
 export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
@@ -357,8 +357,8 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
     }
   },
 
-  releaseEscrow: async (orderId, actorId) => {
-    await apiClient.marketplace.releaseEscrow(orderId, actorId);
+  releaseEscrow: async (orderId) => {
+    await apiClient.marketplace.releaseEscrow(orderId);
     set({
       ndcOrders: get().ndcOrders.map((o) =>
         o.id === orderId ? { ...o, status: "completed" } : o,
@@ -366,8 +366,8 @@ export const useMarketplaceStore = create<MarketplaceState>((set, get) => ({
     });
   },
 
-  refundEscrow: async (orderId, actorId, reason) => {
-    await apiClient.marketplace.refundEscrow(orderId, actorId, reason);
+  refundEscrow: async (orderId, reason) => {
+    await apiClient.marketplace.refundEscrow(orderId, reason);
     set({
       ndcOrders: get().ndcOrders.map((o) =>
         o.id === orderId ? { ...o, status: "cancelled" } : o,

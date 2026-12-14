@@ -260,7 +260,6 @@ export default function MarketplaceOrdersPage() {
     try {
       const { data, error } = await supabase.rpc("marketplace_release_escrow", {
         p_order_id: order.id,
-        p_actor_id: profile.id,
       });
       if (error) throw error;
 
@@ -304,7 +303,6 @@ export default function MarketplaceOrdersPage() {
     try {
       const { data, error } = await supabase.rpc("marketplace_refund_escrow", {
         p_order_id: refundOrder.id,
-        p_actor_id: profile.id,
         p_reason: refundReason.trim(),
       });
       if (error) throw error;

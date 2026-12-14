@@ -42,7 +42,7 @@ export default function NdcConsole() {
     if (!userId) return;
     setBusyId(orderId);
     try {
-      await releaseEscrow(orderId, userId);
+      await releaseEscrow(orderId);
       showToast({
         title: "Escrow released",
         description: "Delivery verified and funds released to the producer.",
@@ -64,7 +64,7 @@ export default function NdcConsole() {
     const reason = window.prompt("Reason for refund (optional)") ?? undefined;
     setBusyId(orderId);
     try {
-      await refundEscrow(orderId, userId, reason);
+      await refundEscrow(orderId, reason);
       showToast({
         title: "Order refunded",
         description: "Funds returned to the buyer.",
