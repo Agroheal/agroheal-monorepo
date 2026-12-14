@@ -23,6 +23,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
+import { Toaster } from "react-hot-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/hooks/useAuth";
 import NotificationBell from "./NotificationBell";
@@ -1161,6 +1162,9 @@ const DashboardLayout = () => {
         </main>
       </div>
 
+
+      {/* Marketplace pages use showToast() but have no <Toaster/> of their own. */}
+      {mktPathKey && <Toaster position="top-right" />}
 
       {/* Unskippable 5-Second Broadcast Announcement Modal */}
       <BroadcastAnnouncementModal />

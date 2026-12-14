@@ -31,10 +31,13 @@ const selectClass =
 export default function MarketplaceCheckout() {
   const navigate = useNavigate();
   const { profile, session } = useAuth();
-  const { cart, stalls, ndcCentres, fetchBrowse, clearCart } = useMarketplaceStore();
+  const { cart, stalls, ndcCentres, browseLoaded, fetchBrowse, clearCart } = useMarketplaceStore();
 
   const [ndcId, setNdcId] = useState("");
   const [processing, setProcessing] = useState(false);
+  /** Shown on the page (not only as a pop-up message) so it is never missed. */
+  const [payError, setPayError] = useState<string | null>(null);
+  const [ndcMissing, setNdcMissing] = useState(false);
 
   useEffect(() => {
     fetchBrowse();
@@ -48,16 +51,15 @@ export default function MarketplaceCheckout() {
   const selectedNdc = ndcCentres.find((c) => c.id === ndcId);
 
   const handlePay = async () => {
+    setPayError(null);
     if (!profile?.id) {
-      showToast({ title: "Sign in required", description: "Please sign in to place an order.", variant: "error" });
+      setPayError("Please sign in to place an order.");
       return;
     }
     if (!ndcId) {
-      showToast({
-        title: "Choose a pickup centre",
-        description: "Select the NDC where your goods will be checked and collected.",
-        variant: "warning",
-      });
+      // The button is disabled without a centre; this is a safety net.
+      setNdcMissing(true);
+      document.getElementById("ndc")?.focus();
       return;
     }
 
@@ -84,15 +86,11 @@ export default function MarketplaceCheckout() {
       });
 
       if (outcome.status === "closed") {
-        showToast({
-          title: "Payment cancelled",
-          description: "You closed the payment window. Your order was not placed.",
-          variant: "warning",
-        });
+        setPayError("You closed the payment window. Your order was not placed and you were not charged.");
         return;
       }
       if (outcome.status === "failed") {
-        showToast({ title: "Payment not completed", description: "Your payment was not successful.", variant: "warning" });
+        setPayError("Your payment was not successful. Please try again.");
         return;
       }
 
@@ -115,12 +113,13 @@ export default function MarketplaceCheckout() {
       });
       clearCart();
       navigate("/dashboard/marketplace/orders");
-    } catch (err: any) {
-      showToast({
-        title: "Checkout failed",
-        description: err?.message ?? "Please try again, or contact support if you were charged.",
-        variant: "error",
-      });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : "Please try again, or contact support if you were charged.";
+      setPayError(message);
+      showToast({ title: "Checkout failed", description: message, variant: "error" });
     } finally {
       setProcessing(false);
     }
@@ -169,16 +168,46 @@ export default function MarketplaceCheckout() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ndc">NDC centre</Label>
-                <select id="ndc" className={selectClass} value={ndcId} onChange={(e) => setNdcId(e.target.value)}>
-                  <option value="">Choose a centre…</option>
+                <Label htmlFor="ndc">
+                  NDC centre <span className="text-red-600">*</span>
+                </Label>
+                <select
+                  id="ndc"
+                  className={`${selectClass} ${ndcMissing && !ndcId ? "border-red-500 ring-1 ring-red-500" : ""}`}
+                  value={ndcId}
+                  disabled={!browseLoaded || ndcCentres.length === 0}
+                  onChange={(e) => {
+                    setNdcId(e.target.value);
+                    setNdcMissing(false);
+                    setPayError(null);
+                  }}
+                  aria-invalid={ndcMissing && !ndcId}
+                >
+                  <option value="">
+                    {!browseLoaded
+                      ? "Loading centres…"
+                      : ndcCentres.length === 0
+                        ? "No pickup centres available yet"
+                        : "Choose a centre…"}
+                  </option>
                   {ndcCentres.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
+                      {c.lga ? `, ${c.lga}` : ""}
                       {c.state ? ` — ${c.state}` : ""}
                     </option>
                   ))}
                 </select>
+                {ndcMissing && !ndcId && (
+                  <p className="text-xs font-medium text-red-600">
+                    Choose the pickup centre where you will collect your goods.
+                  </p>
+                )}
+                {browseLoaded && ndcCentres.length === 0 && (
+                  <p className="text-xs text-amber-700">
+                    There are no pickup centres open yet, so orders can't be placed. Please check back soon.
+                  </p>
+                )}
               </div>
               {selectedNdc?.address && (
                 <p className="flex items-center gap-1.5 text-xs text-gray-500">
@@ -250,12 +279,26 @@ export default function MarketplaceCheckout() {
 
               <Button
                 className="w-full bg-emerald-600 hover:bg-emerald-700"
-                disabled={processing}
+                disabled={processing || !ndcId}
                 onClick={handlePay}
               >
                 <Lock className="h-4 w-4" />
-                {processing ? "Processing..." : `Pay deposit ${formatNaira(deposit)}`}
+                {processing
+                  ? "Processing..."
+                  : !ndcId
+                    ? "Choose a pickup centre first"
+                    : `Pay deposit ${formatNaira(deposit)}`}
               </Button>
+              {!ndcId && !processing && (
+                <p className="text-center text-xs text-gray-500">
+                  Pick your NDC centre on the left to continue.
+                </p>
+              )}
+              {payError && (
+                <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                  {payError}
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>
