@@ -163,6 +163,15 @@ export const appRouter = createBrowserRouter([
       { path: "marketplace", element: <MarketplaceBrowse /> },
       { path: "marketplace/product/:slug", element: <MarketplaceProductDetail /> },
       { path: "marketplace/stall/:slug", element: <MarketplaceStallDetail /> },
+      // Anyone can open the cart; checkout asks them to sign in.
+      {
+        path: "marketplace/cart",
+        element: (
+          <div className="min-h-screen bg-gray-50 pt-24 md:pt-28">
+            <MarketplaceCart />
+          </div>
+        ),
+      },
     ],
   },
 

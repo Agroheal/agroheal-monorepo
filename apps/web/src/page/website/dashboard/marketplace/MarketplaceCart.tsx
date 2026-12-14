@@ -15,11 +15,13 @@ import {
   groupCartByStall,
   useMarketplaceStore,
 } from "@/store/useMarketplaceStore";
+import { useAuth } from "@/hooks/useAuth";
 import { formatNaira } from "@shared/businessRules";
 import { MARKETPLACE_ESCROW_UPFRONT_PERCENT } from "@shared";
 
 export default function MarketplaceCart() {
   const { cart, stalls, fetchBrowse, updateCartQty, removeFromCart } = useMarketplaceStore();
+  const { session } = useAuth();
 
   useEffect(() => {
     fetchBrowse();
@@ -209,10 +211,22 @@ export default function MarketplaceCart() {
                 className="w-full bg-emerald-600 hover:bg-emerald-700"
               >
                 <Link to="/dashboard/marketplace/checkout">
-                  Proceed to Checkout
+                  {session ? "Proceed to Checkout" : "Sign in to checkout"}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </Button>
+              {!session && (
+                <p className="text-center text-xs text-gray-500">
+                  You need an AgroHeal account to place an order. New here?{" "}
+                  <Link
+                    to="/signup?redirect=%2Fdashboard%2Fmarketplace%2Fcheckout"
+                    className="font-medium text-emerald-700 hover:underline"
+                  >
+                    Create a free account
+                  </Link>
+                  . Your cart is kept.
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>
