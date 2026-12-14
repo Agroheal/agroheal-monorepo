@@ -28,6 +28,10 @@ import ContentManagementPage from "@/pages/ContentManagementPage";
 import AuditTrailPage from "@/pages/AuditTrailPage";
 import FulfillmentHubPage from "@/pages/FulfillmentHubPage";
 import InstalmentsAdminPage from "@/pages/InstalmentsAdminPage";
+import MarketplaceStallsPage from "@/pages/MarketplaceStallsPage";
+import MarketplaceProductsPage from "@/pages/MarketplaceProductsPage";
+import MarketplaceOrdersPage from "@/pages/MarketplaceOrdersPage";
+import NdcCentresPage from "@/pages/NdcCentresPage";
 
 import { AdminTierProvider } from "@/context/AdminTierContext";
 
@@ -57,6 +61,10 @@ const router = createBrowserRouter([
           { path: "treasury/corporate-revenue", element: <CorporateRevenuePage /> },
           { path: "content", element: <ContentManagementPage /> },
           { path: "courses", element: <CoursesAdminPage /> },
+          { path: "marketplace/stalls", element: <MarketplaceStallsPage /> },
+          { path: "marketplace/products", element: <MarketplaceProductsPage /> },
+          { path: "marketplace/orders", element: <MarketplaceOrdersPage /> },
+          { path: "marketplace/ndc", element: <NdcCentresPage /> },
           { path: "settings", element: <SettingsPage /> },
         ],
       },

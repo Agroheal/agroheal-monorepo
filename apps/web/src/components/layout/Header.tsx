@@ -12,6 +12,7 @@ const navLinks = [
   { name: "How It Works", href: "/how-it-works" },
   { name: "Courses", href: "/courses" },
   { name: "Farm Slots", href: "/farm-slots" },
+  { name: "Marketplace", href: "/marketplace" },
   { name: "Affiliate", href: "/affiliate" },
 ];
 

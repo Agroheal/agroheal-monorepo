@@ -44,6 +44,17 @@ import KnowledgeBase from "@/page/website/dashboard/KnowledgeBase";
 import CustomerService from "@/page/website/dashboard/CustomerService";
 import NotificationsPage from "@/page/website/dashboard/NotificationsPage";
 
+// Green Card Marketplace (public browse + member dashboard)
+import MarketplaceBrowse from "@/page/website/marketplace/MarketplaceBrowse";
+import MarketplaceProductDetail from "@/page/website/marketplace/MarketplaceProductDetail";
+import MarketplaceStallDetail from "@/page/website/marketplace/MarketplaceStallDetail";
+import BecomeProducer from "@/page/website/dashboard/marketplace/BecomeProducer";
+import MyStall from "@/page/website/dashboard/marketplace/MyStall";
+import MarketplaceCart from "@/page/website/dashboard/marketplace/MarketplaceCart";
+import MarketplaceCheckout from "@/page/website/dashboard/marketplace/MarketplaceCheckout";
+import MarketplaceOrders from "@/page/website/dashboard/marketplace/MarketplaceOrders";
+import NdcConsole from "@/page/website/dashboard/marketplace/NdcConsole";
+
 import CoursesBridge from "@/page/website/CoursesBridge";
 import FarmSlotsBridge from "@/page/website/FarmSlotsBridge";
 import AffiliateBridge from "@/page/website/AffiliateBridge";
@@ -147,6 +158,11 @@ export const appRouter = createBrowserRouter([
       { path: "verify-email", element: <ConfirmEmail /> },
       { path: "verify-card/:memberId", element: <VerifyCard /> },
       { path: "subscribe", element: <Navigate to="/signup" replace /> },
+
+      // Green Card Marketplace (public browse)
+      { path: "marketplace", element: <MarketplaceBrowse /> },
+      { path: "marketplace/product/:slug", element: <MarketplaceProductDetail /> },
+      { path: "marketplace/stall/:slug", element: <MarketplaceStallDetail /> },
     ],
   },
 
@@ -201,6 +217,15 @@ export const appRouter = createBrowserRouter([
           { path: "my-network", element: <CompoundReferrals /> },
           { path: "my-network/producer", element: <ProducerNetwork /> },
           { path: "my-network/consumer", element: <ConsumerNetwork /> },
+
+          // Green Card Marketplace (member operations)
+          { path: "marketplace", element: <Navigate to="/marketplace" replace /> },
+          { path: "marketplace/become-producer", element: <BecomeProducer /> },
+          { path: "marketplace/my-stall", element: <MyStall /> },
+          { path: "marketplace/cart", element: <MarketplaceCart /> },
+          { path: "marketplace/checkout", element: <MarketplaceCheckout /> },
+          { path: "marketplace/orders", element: <MarketplaceOrders /> },
+          { path: "marketplace/ndc", element: <NdcConsole /> },
 
           // Profile & Green Card (strict nested domain structure)
           { path: "profile", element: <ProfileComponent /> },

@@ -104,6 +104,20 @@ const getNavGroups = (isLegacy = false): NavGroup[] => [
     ],
   },
   {
+    id: "marketplace",
+    label: "Marketplace",
+    path: "/dashboard/marketplace/orders",
+    icon: ShoppingBag,
+    subItems: [
+      { label: "Browse Marketplace", path: "/marketplace" },
+      { label: "My Cart", path: "/dashboard/marketplace/cart" },
+      { label: "My Orders", path: "/dashboard/marketplace/orders" },
+      { label: "Become a Producer", path: "/dashboard/marketplace/become-producer" },
+      { label: "My Stall", path: "/dashboard/marketplace/my-stall" },
+      { label: "NDC Console", path: "/dashboard/marketplace/ndc" },
+    ],
+  },
+  {
     id: "finances",
     label: "Wallet & Ledger",
     path: "/dashboard/transactions",
@@ -213,6 +227,24 @@ const getPageTitle = (currentPath: string): string => {
   ) {
     return "Consumer Network";
   }
+  if (currentPath === "/dashboard/marketplace/cart") {
+    return "Marketplace · My Cart";
+  }
+  if (currentPath === "/dashboard/marketplace/orders") {
+    return "Marketplace · My Orders";
+  }
+  if (currentPath === "/dashboard/marketplace/become-producer") {
+    return "Marketplace · Become a Producer";
+  }
+  if (currentPath === "/dashboard/marketplace/my-stall") {
+    return "Marketplace · My Stall";
+  }
+  if (currentPath === "/dashboard/marketplace/ndc") {
+    return "Marketplace · NDC Console";
+  }
+  if (currentPath.startsWith("/marketplace")) {
+    return "Green Card Marketplace";
+  }
   if (
     currentPath === "/dashboard/farm-operations/buy-slots" ||
     currentPath === "/dashboard/buy-slots" ||
@@ -295,6 +327,7 @@ const SidebarContent = ({
   isCollapsed = false,
   onToggleCollapse,
   isLegacy = false,
+  hiddenPaths,
 }: {
   normalizedPath: string;
   onLogout: () => void;
@@ -305,12 +338,18 @@ const SidebarContent = ({
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
   isLegacy?: boolean;
+  hiddenPaths?: Set<string>;
 }) => {
   const isLegacyRoute = normalizedPath.startsWith("/legacy");
-  const navGroups = useMemo(
-    () => (isLegacyRoute ? getLegacyNavGroups() : getNavGroups(isLegacy)),
-    [isLegacyRoute, isLegacy]
-  );
+  const navGroups = useMemo(() => {
+    const groups = isLegacyRoute ? getLegacyNavGroups() : getNavGroups(isLegacy);
+    if (!hiddenPaths || hiddenPaths.size === 0) return groups;
+    return groups.map((g) =>
+      g.subItems
+        ? { ...g, subItems: g.subItems.filter((s) => !hiddenPaths.has(s.path)) }
+        : g,
+    );
+  }, [isLegacyRoute, isLegacy, hiddenPaths]);
 
   // Determine which group contains the active path
   const activeGroupId = useMemo(() => {
@@ -342,6 +381,7 @@ const SidebarContent = ({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
     "farm-operations": true,
     network: true,
+    marketplace: true,
   }));
 
   // Auto-expand the active group when route changes
@@ -655,6 +695,51 @@ const DashboardLayout = () => {
 
   const normalizedPath = normalizePath(pathname);
 
+  // Marketplace sidebar links depend on what the member actually is:
+  // stall owners see "My Stall" (not "Become a Producer"), and only
+  // assigned NDC operators see "NDC Console". Re-checked when the member
+  // moves around the marketplace so a newly created stall shows up.
+  const userId = profile?.id;
+  const mktPathKey = normalizedPath.startsWith("/dashboard/marketplace") ? normalizedPath : "";
+  const [mktRoles, setMktRoles] = useState<{ hasStall: boolean; isNdcOperator: boolean }>({
+    hasStall: false,
+    isNdcOperator: false,
+  });
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    (async () => {
+      const [stall, ndc] = await Promise.all([
+        supabase
+          .from("marketplace_stalls")
+          .select("id", { count: "exact", head: true })
+          .eq("owner_id", userId),
+        supabase
+          .from("ndc_centres")
+          .select("id", { count: "exact", head: true })
+          .eq("operator_id", userId),
+      ]);
+      if (cancelled) return;
+      setMktRoles({
+        hasStall: !stall.error && (stall.count ?? 0) > 0,
+        isNdcOperator: !ndc.error && (ndc.count ?? 0) > 0,
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, mktPathKey]);
+  const hiddenNavPaths = useMemo(() => {
+    const hidden = new Set<string>();
+    hidden.add(
+      mktRoles.hasStall
+        ? "/dashboard/marketplace/become-producer"
+        : "/dashboard/marketplace/my-stall",
+    );
+    if (!mktRoles.isNdcOperator) hidden.add("/dashboard/marketplace/ndc");
+    return hidden;
+  }, [mktRoles]);
+
   useEffect(() => {
     if (pathname !== normalizedPath) {
       navigate(normalizedPath, { replace: true });
@@ -777,6 +862,7 @@ const DashboardLayout = () => {
           isCollapsed={desktopSidebarCollapsed}
           onToggleCollapse={toggleDesktopSidebar}
           isLegacy={isLegacy}
+          hiddenPaths={hiddenNavPaths}
         />
       </aside>
 
@@ -819,6 +905,7 @@ const DashboardLayout = () => {
                 userEmail={profile?.email || session?.user?.email}
                 avatarUrl={profile?.avatar_url}
                 isLegacy={isLegacy}
+                hiddenPaths={hiddenNavPaths}
               />
             </motion.aside>
           </>

@@ -14,6 +14,7 @@ import {
   FileText,
   ShieldCheck,
   PackageCheck,
+  Store,
   Calendar,
   X,
 } from "lucide-react";
@@ -73,6 +74,15 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Orders & Fulfillment", path: "/fulfillment", icon: PackageCheck, hideForCoordinator: true },
       { label: "Farm Management", path: "/farm-assignments", icon: Sprout },
+    ],
+  },
+  {
+    title: "Marketplace",
+    items: [
+      { label: "Producer Stalls", path: "/marketplace/stalls", icon: Store, hideForCoordinator: true },
+      { label: "Marketplace Products", path: "/marketplace/products", icon: PackageCheck, hideForCoordinator: true },
+      { label: "Marketplace Orders", path: "/marketplace/orders", icon: CreditCard, hideForCoordinator: true },
+      { label: "NDC Centres", path: "/marketplace/ndc", icon: Landmark, hideForCoordinator: true },
     ],
   },
   {

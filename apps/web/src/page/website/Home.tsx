@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
@@ -11,8 +11,11 @@ import {
   Plus,
   Minus,
   CheckCircle2,
+  Store,
 } from "lucide-react";
 import { AgrohealImages } from "@/constant/Image";
+import { useMarketplaceStore } from "@/store/useMarketplaceStore";
+import { MarketplaceProductCard } from "@/components/marketplace/MarketplaceProductCard";
 
 export default function Home() {
   const [activeFaq, setActiveFaq] = useState<number | null>(null);
@@ -20,6 +23,15 @@ export default function Home() {
   const [expandedHowItWorks, setExpandedHowItWorks] = useState<number | null>(
     null,
   );
+
+  const marketplaceProducts = useMarketplaceStore((s) => s.products);
+  const fetchBrowse = useMarketplaceStore((s) => s.fetchBrowse);
+
+  useEffect(() => {
+    void fetchBrowse();
+  }, [fetchBrowse]);
+
+  const featuredProduce = marketplaceProducts.slice(0, 10);
 
   const advantages = [
     {
@@ -619,6 +631,42 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* MARKETPLACE TEASER — real listings from verified producers */}
+      {featuredProduce.length > 0 && (
+        <section className="pt-12 pb-24 bg-white relative z-10 border-t border-gray-100">
+          <div className="container mx-auto px-6 max-w-6xl">
+            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-10">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-green-700 border border-green-200 bg-green-50 px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider mb-4">
+                  <Store className="w-3.5 h-3.5" />
+                  Green Card Marketplace
+                </span>
+                <h2 className="text-3xl md:text-4xl font-black text-[#072412] tracking-tight">
+                  Fresh from verified farms
+                </h2>
+                <p className="mt-3 text-gray-600 max-w-2xl text-sm">
+                  Browse traceable produce from Green Card Organic and Verified
+                  producers, then join a bulk order.
+                </p>
+              </div>
+              <Link
+                to="/marketplace"
+                className="inline-flex items-center justify-center gap-2 bg-[#2e7d32] hover:bg-[#1b5e20] text-white font-bold px-6 py-3 rounded-xl transition-all duration-300 group text-sm shrink-0 shadow-lg shadow-green-950/10"
+              >
+                <span>Browse the Marketplace</span>
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              {featuredProduce.map((product) => (
+                <MarketplaceProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 7. TESTIMONIALS SECTION */}
       <section className="relative py-28 bg-[#031d0f] text-white overflow-hidden z-10 border-t-2 border-white/20">

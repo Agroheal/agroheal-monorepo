@@ -32,6 +32,8 @@ export function RoleBadge({ role }: { role?: string }) {
   const isReviewer = role === "reviewer";
   const isCoord = role === "coordinator";
   const isSupport = role === "support";
+  const isProducer = role === "producer";
+  const isNdc = role === "ndc_operator";
 
   const badgeClass = isSuper
     ? "bg-purple-500/15 text-purple-400 border border-purple-500/30 font-semibold"
@@ -43,7 +45,17 @@ export function RoleBadge({ role }: { role?: string }) {
     ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-semibold"
     : isSupport
     ? "bg-blue-500/15 text-blue-400 border border-blue-500/30 font-semibold"
+    : isProducer
+    ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold"
+    : isNdc
+    ? "bg-teal-500/15 text-teal-400 border border-teal-500/30 font-semibold"
     : "bg-muted text-muted-foreground";
+
+  const label = role === "user"
+    ? "member"
+    : isNdc
+    ? "NDC Operator"
+    : role || "member";
 
   return (
     <span
@@ -52,7 +64,7 @@ export function RoleBadge({ role }: { role?: string }) {
         badgeClass,
       )}
     >
-      {role === "user" ? "member" : role || "member"}
+      {label}
     </span>
   );
 }
