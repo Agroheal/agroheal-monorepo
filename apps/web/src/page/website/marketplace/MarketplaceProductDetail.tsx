@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { MarketplaceCartButton } from "@/components/marketplace/MarketplaceCartButton";
+import { ExpandableText } from "@/components/marketplace/ExpandableText";
 import { Input } from "@/components/ui/input";
 import { formatNaira } from "@shared/businessRules";
 import {
@@ -464,9 +465,7 @@ export default function MarketplaceProductDetail() {
                 <h2 className="text-sm font-semibold text-gray-900">
                   About this produce
                 </h2>
-                <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-gray-600 [overflow-wrap:anywhere]">
-                  {product.description}
-                </p>
+                <ExpandableText text={product.description} className="mt-2" />
               </div>
             )}
 

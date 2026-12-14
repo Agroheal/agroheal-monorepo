@@ -14,6 +14,8 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import { useMarketplaceStore } from "@/store/useMarketplaceStore";
 import { showToast } from "@/components/ui/ToastComponent";
+import CharCounter from "./stall/CharCounter";
+import { STALL_BIO_MAX } from "./stall/stallHelpers";
 import {
   NIGERIA_STATES,
   getLgasForState,
@@ -245,13 +247,15 @@ export default function BecomeProducer() {
               <textarea
                 id="bio"
                 rows={4}
+                maxLength={STALL_BIO_MAX}
                 className={textareaClass}
                 value={form.bio}
                 onChange={(e) =>
-                  setForm((p) => ({ ...p, bio: e.target.value }))
+                  setForm((p) => ({ ...p, bio: e.target.value.slice(0, STALL_BIO_MAX) }))
                 }
                 placeholder="Tell buyers what you grow or process."
               />
+              <CharCounter value={form.bio} max={STALL_BIO_MAX} />
             </div>
 
             <Button

@@ -122,3 +122,7 @@ export function errorMessage(err: unknown, fallback = "Please try again."): stri
   }
   return typeof err === "string" && err ? err : fallback;
 }
+
+/** Length limits for the seller's free-text fields (characters). */
+export const PRODUCT_DESCRIPTION_MAX = 1000;
+export const STALL_BIO_MAX = 500;

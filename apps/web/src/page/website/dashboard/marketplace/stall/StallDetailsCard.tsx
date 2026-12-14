@@ -12,7 +12,8 @@ import {
   type MarketplaceStall,
   type StallType,
 } from "@shared";
-import { errorMessage, selectClass, slugify, textareaClass } from "./stallHelpers";
+import { STALL_BIO_MAX, errorMessage, selectClass, slugify, textareaClass } from "./stallHelpers";
+import CharCounter from "./CharCounter";
 
 const STALL_TYPES = Object.keys(STALL_TYPE_LABELS) as StallType[];
 
@@ -148,11 +149,13 @@ export default function StallDetailsCard({ stall }: { stall: MarketplaceStall })
               <textarea
                 id="s-bio"
                 rows={3}
+                maxLength={STALL_BIO_MAX}
                 className={textareaClass}
                 value={form.bio}
-                onChange={(e) => setForm((p) => ({ ...p, bio: e.target.value }))}
+                onChange={(e) => setForm((p) => ({ ...p, bio: e.target.value.slice(0, STALL_BIO_MAX) }))}
                 placeholder="What you grow or make, and how."
               />
+              <CharCounter value={form.bio} max={STALL_BIO_MAX} />
             </div>
           </div>
 

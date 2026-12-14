@@ -15,7 +15,9 @@ import {
   type ProductTier,
 } from "@shared";
 import PhotoUploader from "./PhotoUploader";
+import CharCounter from "./CharCounter";
 import {
+  PRODUCT_DESCRIPTION_MAX,
   PRODUCT_STATUSES,
   errorMessage,
   PRODUCT_STATUS_HELP,
@@ -122,6 +124,8 @@ export default function ProductEditor({ stall, product, onClose }: ProductEditor
   const validate = (): boolean => {
     const next: typeof errors = {};
     if (!form.name.trim()) next.name = "Give your product a name.";
+    if (form.description.length > PRODUCT_DESCRIPTION_MAX)
+      next.description = `Keep the description under ${PRODUCT_DESCRIPTION_MAX} characters.`;
     if (!form.unit.trim()) next.unit = "Say how you sell it, e.g. kg, bag or crate.";
     if (!(priceNum > 0)) next.proposed_price = "Enter the amount you want per unit (more than ₦0).";
     const qty = Number(form.available_quantity);
@@ -244,12 +248,20 @@ export default function ProductEditor({ stall, product, onClose }: ProductEditor
             <Label htmlFor="pf-desc">Description</Label>
             <textarea
               id="pf-desc"
-              rows={3}
+              rows={4}
+              maxLength={PRODUCT_DESCRIPTION_MAX}
               className={textareaClass}
               value={form.description}
-              onChange={(e) => set("description", e.target.value)}
+              onChange={(e) => set("description", e.target.value.slice(0, PRODUCT_DESCRIPTION_MAX))}
               placeholder="Size, quality, how it was grown, how it is packed…"
             />
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-xs text-gray-500">
+                Describe the product in words. Add pictures under Photos, not as links here.
+              </p>
+              <CharCounter value={form.description} max={PRODUCT_DESCRIPTION_MAX} />
+            </div>
+            <FieldError message={errors.description} />
           </div>
         </div>
       </Section>

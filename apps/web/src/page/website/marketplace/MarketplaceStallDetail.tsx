@@ -16,6 +16,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { type StallStandard } from "@/store/useMarketplaceStore";
 import { MarketplaceTierBadge } from "@/components/marketplace/MarketplaceTierBadge";
 import { MarketplaceProductCard } from "@/components/marketplace/MarketplaceProductCard";
+import { ExpandableText } from "@/components/marketplace/ExpandableText";
 import { MarketplaceEmptyState } from "@/components/marketplace/MarketplaceEmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -195,9 +196,7 @@ export default function MarketplaceStallDetail() {
               )}
 
               {stall.bio && (
-                <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-gray-600 [overflow-wrap:anywhere]">
-                  {stall.bio}
-                </p>
+                <ExpandableText text={stall.bio} previewChars={220} className="mt-3" />
               )}
             </div>
           </div>
