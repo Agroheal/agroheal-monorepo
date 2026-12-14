@@ -195,7 +195,7 @@ export default function MarketplaceStallDetail() {
               )}
 
               {stall.bio && (
-                <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-gray-600">
+                <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-gray-600 [overflow-wrap:anywhere]">
                   {stall.bio}
                 </p>
               )}

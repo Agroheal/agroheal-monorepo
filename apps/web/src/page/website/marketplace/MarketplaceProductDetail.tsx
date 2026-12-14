@@ -158,7 +158,7 @@ export default function MarketplaceProductDetail() {
 
         <div className="grid gap-8 lg:grid-cols-2">
           {/* Gallery */}
-          <div>
+          <div className="min-w-0">
             <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-gray-200 bg-emerald-50">
               {gallery.length > 0 ? (
                 <img
@@ -221,10 +221,10 @@ export default function MarketplaceProductDetail() {
           </div>
 
           {/* Details */}
-          <div className="flex flex-col">
+          <div className="flex min-w-0 flex-col">
             <MarketplaceTierBadge tier={product.tier} className="w-fit" />
 
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+            <h1 className="mt-3 break-words text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
               {product.name}
             </h1>
 
@@ -384,7 +384,7 @@ export default function MarketplaceProductDetail() {
                 <h2 className="text-sm font-semibold text-gray-900">
                   About this produce
                 </h2>
-                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-gray-600">
+                <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-gray-600 [overflow-wrap:anywhere]">
                   {product.description}
                 </p>
               </div>
