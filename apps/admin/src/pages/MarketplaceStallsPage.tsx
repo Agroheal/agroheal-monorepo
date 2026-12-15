@@ -9,6 +9,9 @@ import {
   BadgeCheck,
   MapPin,
   Store,
+  FileText,
+  ExternalLink,
+  ShieldOff,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -43,6 +46,18 @@ interface OwnerInfo {
   full_name: string | null;
   email: string | null;
 }
+
+/** A certificate / document a seller uploaded from My Stall → Documents. */
+interface StallDocument {
+  id: string;
+  stall_id: string;
+  doc_type: string;
+  file_url: string;
+  notes: string | null;
+  created_at: string;
+}
+
+const isImageUrl = (url: string) => /\.(jpe?g|png|webp|gif)(\?|$)/i.test(url);
 
 interface RpcResult {
   success: boolean;
@@ -89,6 +104,13 @@ export default function MarketplaceStallsPage() {
   const [organicRef, setOrganicRef] = useState("");
   const [submittingOrganic, setSubmittingOrganic] = useState(false);
 
+  // Documents uploaded by sellers, grouped by stall id.
+  const [docsByStall, setDocsByStall] = useState<Record<string, StallDocument[]>>({});
+  const [docsStall, setDocsStall] = useState<MarketplaceStall | null>(null);
+
+  const [removeOrganicStall, setRemoveOrganicStall] = useState<MarketplaceStall | null>(null);
+  const [removingOrganic, setRemovingOrganic] = useState(false);
+
   const flash = (fn: (v: string) => void, text: string) => {
     fn(text);
     setTimeout(() => fn(""), 4500);
@@ -105,6 +127,23 @@ export default function MarketplaceStallsPage() {
 
       const rows = (data || []) as MarketplaceStall[];
       setStalls(rows);
+
+      // Load every stall's uploaded documents (admins can read all of them).
+      if (rows.length > 0) {
+        const { data: docs, error: docsErr } = await supabase
+          .from("marketplace_stall_standards")
+          .select("id, stall_id, doc_type, file_url, notes, created_at")
+          .in("stall_id", rows.map((s) => s.id))
+          .order("created_at", { ascending: false });
+        if (docsErr) throw docsErr;
+        const grouped: Record<string, StallDocument[]> = {};
+        for (const d of (docs || []) as StallDocument[]) {
+          (grouped[d.stall_id] ??= []).push(d);
+        }
+        setDocsByStall(grouped);
+      } else {
+        setDocsByStall({});
+      }
 
       const ownerIds = Array.from(new Set(rows.map((s) => s.owner_id).filter(Boolean)));
       if (ownerIds.length > 0) {
@@ -155,6 +194,7 @@ export default function MarketplaceStallsPage() {
     stall: MarketplaceStall,
     status: StallVerificationStatus,
     certRef: string | null,
+    successText?: string,
   ) => {
     if (!canManage) {
       flash(setErrorMessage, "Only platform admins can verify marketplace stalls.");
@@ -187,7 +227,7 @@ export default function MarketplaceStallsPage() {
         },
       });
 
-      flash(setSuccessMessage, `Stall "${stall.display_name}" marked ${status}.`);
+      flash(setSuccessMessage, successText ?? `Stall "${stall.display_name}" marked ${status}.`);
       await loadData();
       return true;
     } catch (err) {
@@ -214,6 +254,22 @@ export default function MarketplaceStallsPage() {
     }
   };
 
+  // Verifying again with no certificate reference sets the stall back to
+  // Green Card Verified, clears the reference and relabels its Organic
+  // products as Verified (done inside marketplace_set_stall_verification).
+  const handleRemoveOrganic = async () => {
+    if (!removeOrganicStall) return;
+    setRemovingOrganic(true);
+    const ok = await setVerification(
+      removeOrganicStall,
+      "verified",
+      null,
+      `Organic label removed from "${removeOrganicStall.display_name}". Its products are now Green Card Verified.`,
+    );
+    setRemovingOrganic(false);
+    if (ok) setRemoveOrganicStall(null);
+  };
+
   const handleExportExcel = () => {
     const dateStamp = new Date().toISOString().split("T")[0];
     const rows = filteredStalls.map((s, idx) => ({
@@ -227,6 +283,7 @@ export default function MarketplaceStallsPage() {
       LGA: s.lga || "—",
       Verification: s.verification_status,
       "Organic Cert Ref": s.organic_cert_ref || "—",
+      Documents: docsByStall[s.id]?.length ?? 0,
       Created: formatDate(s.created_at),
     }));
 
@@ -396,6 +453,16 @@ export default function MarketplaceStallsPage() {
                               type="button"
                               size="sm"
                               variant="outline"
+                              onClick={() => setDocsStall(stall)}
+                              className="h-7 px-2 text-[11px] gap-1"
+                              title="See the certificates and documents this seller uploaded"
+                            >
+                              <FileText className="w-3 h-3" /> Documents ({docsByStall[stall.id]?.length ?? 0})
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
                               disabled={!canManage || stall.verification_status === "verified"}
                               onClick={() => setVerification(stall, "verified", stall.organic_cert_ref)}
                               className="h-7 px-2 text-[11px] gap-1 border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
@@ -425,6 +492,18 @@ export default function MarketplaceStallsPage() {
                             >
                               <BadgeCheck className="w-3 h-3" /> Organic
                             </Button>
+                            {stall.tier === "organic" && stall.verification_status === "verified" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={!canManage}
+                                onClick={() => setRemoveOrganicStall(stall)}
+                                className="h-7 px-2 text-[11px] gap-1 border-amber-500/30 text-amber-500 hover:bg-amber-500/10"
+                              >
+                                <ShieldOff className="w-3 h-3" /> Remove Organic
+                              </Button>
+                            )}
                           </>
                         )}
                       </div>
@@ -465,6 +544,13 @@ export default function MarketplaceStallsPage() {
           </DialogHeader>
 
           <div className="space-y-1.5">
+            <p className="text-xs font-semibold text-foreground">
+              Uploaded documents ({organicStall ? docsByStall[organicStall.id]?.length ?? 0 : 0})
+            </p>
+            {organicStall && renderDocList(docsByStall[organicStall.id] ?? [])}
+          </div>
+
+          <div className="space-y-1.5">
             <Label htmlFor="organic-ref" className="text-xs">
               Organic Certificate Reference
             </Label>
@@ -501,6 +587,115 @@ export default function MarketplaceStallsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Documents the seller uploaded */}
+      <Dialog open={Boolean(docsStall)} onOpenChange={(open) => !open && setDocsStall(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-sm flex items-center gap-1.5">
+              <FileText className="w-4 h-4 text-primary" />
+              Documents — {docsStall?.display_name}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Certificates and permits the seller uploaded from My Stall → Documents. Check these before
+              verifying the stall or assigning the Organic tier.
+              {docsStall?.organic_cert_ref && (
+                <>
+                  {" "}Current organic certificate reference:{" "}
+                  <span className="font-semibold text-foreground">{docsStall.organic_cert_ref}</span>.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          {docsStall && renderDocList(docsByStall[docsStall.id] ?? [])}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDocsStall(null)} className="text-xs">
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Remove the Organic tier */}
+      <Dialog
+        open={Boolean(removeOrganicStall)}
+        onOpenChange={(open) => !open && !removingOrganic && setRemoveOrganicStall(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-sm flex items-center gap-1.5">
+              <ShieldOff className="w-4 h-4 text-amber-500" />
+              Remove Organic tier?
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              <span className="font-semibold text-foreground">{removeOrganicStall?.display_name}</span> will stay
+              verified and keep selling, but as <strong>Green Card Verified</strong>. All its products labelled
+              Organic will be changed to Verified, and the certificate reference
+              {removeOrganicStall?.organic_cert_ref ? ` (${removeOrganicStall.organic_cert_ref})` : ""} will be
+              cleared. You can assign Organic again later with a new reference.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={removingOrganic}
+              onClick={() => setRemoveOrganicStall(null)}
+              className="text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={removingOrganic}
+              onClick={handleRemoveOrganic}
+              className="text-xs font-semibold gap-1.5 bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              {removingOrganic ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldOff className="w-3.5 h-3.5" />}
+              Remove Organic
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+function renderDocList(docs: StallDocument[]) {
+  if (docs.length === 0) {
+    return (
+      <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+        This seller hasn't uploaded any documents yet.
+      </p>
+    );
+  }
+  return (
+    <ul className="max-h-[50vh] space-y-2 overflow-y-auto">
+      {docs.map((d) => (
+        <li key={d.id} className="flex items-center gap-3 rounded-lg border border-border p-2.5">
+          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-md bg-muted flex items-center justify-center">
+            {isImageUrl(d.file_url) ? (
+              <img src={d.file_url} alt={d.doc_type} className="h-full w-full object-cover" />
+            ) : (
+              <FileText className="w-5 h-5 text-muted-foreground" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-foreground">{d.doc_type}</p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {d.notes ? `${d.notes} · ` : ""}uploaded {formatDate(d.created_at)}
+            </p>
+          </div>
+          <a
+            href={d.file_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-primary hover:bg-muted"
+          >
+            Open <ExternalLink className="w-3 h-3" />
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
