@@ -9,6 +9,7 @@ import {
   ESTHER_BOLA_EMAIL,
   canCreateRoles,
   getAllowedAssignableRoles,
+  isMarketplaceStaff as isMarketplaceStaffRole,
 } from "@shared";
 
 export interface AdminCustomPermissions {
@@ -131,6 +132,11 @@ export const useAdminAuth = () => {
   const isEstherBola = profile?.email?.toLowerCase() === ESTHER_BOLA_EMAIL.toLowerCase();
   const canAssignRoles = canCreateRoles(profile?.role, profile?.email);
   const allowedAssignableRoles = getAllowedAssignableRoles(profile?.role, profile?.email);
+  const isMarketplaceStaff = isMarketplaceStaffRole(profile?.role);
+  // Approve stalls/products/prices, record NDC checks. Admins + Marketplace Staff.
+  const canManageMarketplace = isAdmin || isSuperDeveloper || isMarketplaceStaff;
+  // Margins and cancelling orders (money moves): admins only.
+  const canManageMarketplaceMoney = isAdmin || isSuperDeveloper;
 
   return {
     session,
@@ -151,6 +157,9 @@ export const useAdminAuth = () => {
     isReadOnly,
     canAssignRoles,
     allowedAssignableRoles,
+    isMarketplaceStaff,
+    canManageMarketplace,
+    canManageMarketplaceMoney,
   };
 };
 

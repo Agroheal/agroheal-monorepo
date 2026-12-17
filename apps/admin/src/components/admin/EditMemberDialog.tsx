@@ -126,7 +126,11 @@ export function EditMemberDialog({
   if (!member) return null;
 
   const isTargetSuper = member.role === "super_admin";
-  const canModifyRole = canAssignRoles && (!isTargetSuper || isSuperDeveloper);
+  // You can only change the role of someone whose current role you could have
+  // given them yourself (e.g. a normal admin: members and Marketplace Staff only).
+  const targetRoleIsAssignable = (allowedAssignableRoles as string[]).includes(member.role || "user");
+  const canModifyRole =
+    canAssignRoles && (isSuperDeveloper || (!isTargetSuper && targetRoleIsAssignable));
 
   const availableRoleOptions = allowedAssignableRoles.map((r) => {
     switch (r) {
@@ -140,6 +144,8 @@ export function EditMemberDialog({
         return { value: "coordinator", label: "Farm Coordinator" };
       case "support":
         return { value: "support", label: "Support Specialist" };
+      case "marketplace_staff":
+        return { value: "marketplace_staff", label: "Marketplace Staff" };
       case "user":
       default:
         return { value: "user", label: "Standard Member" };

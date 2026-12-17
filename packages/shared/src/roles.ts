@@ -9,6 +9,9 @@ export const UserRole = {
   REVIEWER: "reviewer",
   COORDINATOR: "coordinator",
   SUPPORT: "support",
+  // Staff who run the marketplace only (stalls, products, prices, NDC results).
+  // No access to money, margins, wallets, treasury or member records.
+  MARKETPLACE_STAFF: "marketplace_staff",
   MEMBER: "user",
   // Marketplace participant roles (non-administrative)
   PRODUCER: "producer",
@@ -43,6 +46,9 @@ export function parseUserRole(role?: string | null): UserRole {
       return UserRole.REVIEWER;
     case "support":
       return UserRole.SUPPORT;
+    case "marketplace_staff":
+    case "marketplace":
+      return UserRole.MARKETPLACE_STAFF;
     case "coordinator":
       return UserRole.COORDINATOR;
     case "producer":
@@ -74,8 +80,16 @@ export function canAccessAdminPortal(role?: string | null, email?: string | null
   return (
     parsed === UserRole.SUPPORT ||
     parsed === UserRole.COORDINATOR ||
-    parsed === UserRole.REVIEWER
+    parsed === UserRole.REVIEWER ||
+    parsed === UserRole.MARKETPLACE_STAFF
   );
+}
+
+/**
+ * Marketplace staff: may only use the Marketplace section of the admin portal.
+ */
+export function isMarketplaceStaff(role?: string | null): boolean {
+  return parseUserRole(role) === UserRole.MARKETPLACE_STAFF;
 }
 
 /**
@@ -165,6 +179,7 @@ export const ROLE_HIERARCHY_RANK: Record<UserRole, number> = {
   [UserRole.REVIEWER]: 3,
   [UserRole.COORDINATOR]: 2,
   [UserRole.SUPPORT]: 1,
+  [UserRole.MARKETPLACE_STAFF]: 1,
   [UserRole.MEMBER]: 0,
   // Participant roles sit alongside members (non-administrative tiers)
   [UserRole.PRODUCER]: 0,
@@ -265,6 +280,21 @@ export const ALL_ROLE_PRIVILEGES: RolePrivilegeDefinition[] = [
     },
   },
   {
+    role: UserRole.MARKETPLACE_STAFF,
+    title: "Marketplace Staff",
+    rank: 1,
+    description: "Marketplace only: approve stalls, products and prices, and record NDC delivery checks. No access to margins, money, wallets, treasury or member records.",
+    capabilities: {
+      manage_system_configs: false,
+      access_treasury: false,
+      process_withdrawals: false,
+      manage_members: false,
+      manage_farms: false,
+      mutate_financials: false,
+      export_data: false,
+    },
+  },
+  {
     role: UserRole.MEMBER,
     title: "Standard Member",
     rank: 0,
@@ -305,11 +335,13 @@ export function getVisibleRoleCapabilities(
  * Strict Delegation Gate:
  * - Only Super Admin can create ANY role.
  * - Only Esther Bola (estherbola888@gmail.com) can create other roles (reviewer, coordinator, support, member).
+ * - Any Admin can make someone Marketplace Staff (or turn them back into a member).
  * - No other role can create roles.
  */
 export function canCreateRoles(role?: string | null, email?: string | null): boolean {
   if (parseUserRole(role) === UserRole.SUPER_ADMIN) return true;
   if (email && email.trim().toLowerCase() === ESTHER_BOLA_EMAIL.toLowerCase()) return true;
+  if (parseUserRole(role) === UserRole.ADMIN) return true;
   return false;
 }
 
@@ -329,6 +361,7 @@ export function getAllowedAssignableRoles(
       UserRole.REVIEWER,
       UserRole.COORDINATOR,
       UserRole.SUPPORT,
+      UserRole.MARKETPLACE_STAFF,
       UserRole.MEMBER,
     ];
   }
@@ -339,8 +372,13 @@ export function getAllowedAssignableRoles(
       UserRole.REVIEWER,
       UserRole.COORDINATOR,
       UserRole.SUPPORT,
+      UserRole.MARKETPLACE_STAFF,
       UserRole.MEMBER,
     ];
+  }
+
+  if (parseUserRole(role) === UserRole.ADMIN) {
+    return [UserRole.MARKETPLACE_STAFF, UserRole.MEMBER];
   }
 
   return [];
@@ -404,8 +442,16 @@ export function isNdcOperator(role?: string | null): boolean {
 /**
  * Checks if a user may oversee the Green Card Marketplace
  * (verify stalls, moderate products, release/refund escrow).
- * Platform admins and the super developer only.
+ * Platform admins and Marketplace Staff. (Margins and cancelling paid orders
+ * stay admin-only; see canManageMarketplaceMoney.)
  */
 export function canManageMarketplace(role?: string | null, email?: string | null): boolean {
+  return isPlatformAdmin(role, email) || isMarketplaceStaff(role);
+}
+
+/**
+ * Marketplace actions that move money or change the margin split: admins only.
+ */
+export function canManageMarketplaceMoney(role?: string | null, email?: string | null): boolean {
   return isPlatformAdmin(role, email);
 }

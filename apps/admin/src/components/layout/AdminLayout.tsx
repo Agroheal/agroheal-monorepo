@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect } from "react";
 import {
   LayoutDashboard,
@@ -110,6 +110,9 @@ const navGroups: NavGroup[] = [
     ],
   },
 ];
+
+const MARKETPLACE_PATH_PREFIX = "/marketplace/";
+const MARKETPLACE_STAFF_HOME = "/marketplace/stalls";
 
 function isItemActive(path: string, pathname: string) {
   return path === "/" ? pathname === "/" : pathname.startsWith(path);
@@ -242,9 +245,13 @@ function AdminSidebarInner({
 }
 
 export default function AdminLayout() {
-  const { profile, isSupport, isCoordinator, hasTreasuryAccess, isSuperDeveloper } = useAdminAuth();
+  const { profile, isSupport, isCoordinator, hasTreasuryAccess, isSuperDeveloper, isMarketplaceStaff } = useAdminAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Marketplace Staff may only use the Marketplace pages. Any other page
+  // (dashboard, members, treasury…) sends them to Producer Stalls.
+  const isOffMarketplacePage = !location.pathname.startsWith(MARKETPLACE_PATH_PREFIX);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -259,6 +266,7 @@ export default function AdminLayout() {
   const visibleGroups = navGroups
     .map((group) => {
       const filteredItems = group.items.filter((item) => {
+        if (isMarketplaceStaff) return item.path.startsWith(MARKETPLACE_PATH_PREFIX);
         if (item.superAdminOnly && !isSuperAdmin) return false;
         if (item.requireTreasury && !hasTreasuryAccess) return false;
         if (item.hideForSupport && isSupport) return false;
@@ -278,6 +286,10 @@ export default function AdminLayout() {
     allVisibleItems.find((item) => isItemActive(item.path, location.pathname))?.label ?? "Dashboard";
 
   const initials = (profile?.full_name || profile?.email || "A").slice(0, 2).toUpperCase();
+
+  if (isMarketplaceStaff && isOffMarketplacePage) {
+    return <Navigate to={MARKETPLACE_STAFF_HOME} replace />;
+  }
 
   return (
     <SidebarProvider>

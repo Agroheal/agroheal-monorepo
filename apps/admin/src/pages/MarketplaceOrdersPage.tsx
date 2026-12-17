@@ -139,8 +139,11 @@ function formatDate(value: string): string {
 }
 
 export default function MarketplaceOrdersPage() {
-  const { profile, isAdmin, isSuperDeveloper } = useAdminAuth();
-  const canManage = isAdmin || isSuperDeveloper;
+  const { profile, canManageMarketplace, canManageMarketplaceMoney } = useAdminAuth();
+  // Cancelling orders and the margin split move money: admins only.
+  const canManage = canManageMarketplaceMoney;
+  // Recording an NDC check: admins and Marketplace Staff.
+  const canInspect = canManageMarketplace;
 
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
   const [buyerMap, setBuyerMap] = useState<Record<string, BuyerInfo>>({});
@@ -284,7 +287,7 @@ export default function MarketplaceOrdersPage() {
   // Admin acting as the NDC (e.g. a centre without an operator): accept the
   // delivery, which starts the buyer's 48-hour balance window.
   const handleAcceptAtNdc = async (order: MarketplaceOrder) => {
-    if (!canManage || !profile?.id) return;
+    if (!canInspect || !profile?.id) return;
     if (!window.confirm(`Mark ${order.order_number} as checked and accepted at the NDC? The buyer then has 48 hours to pay the balance.`)) {
       return;
     }
@@ -612,7 +615,7 @@ export default function MarketplaceOrdersPage() {
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={!canManage || isBusy}
+                            disabled={!canInspect || isBusy}
                             onClick={() => handleAcceptAtNdc(order)}
                             title="Accept the delivery on behalf of the NDC"
                             className="h-7 px-2 text-[11px] gap-1 border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
