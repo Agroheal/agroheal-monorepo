@@ -144,6 +144,13 @@ All the database fixes are in **`supabase/sql/security_loopholes_2026_12_17.sql`
 | D3 | The Mushroom Village and Other Payments pages marked payments "success" and created slots in the browser, trusting the popup | Any member | These pages now save the payment as **pending** with its reference. An admin confirms it and credits the slot |
 | E | One gateway payment could be settled against many checkouts (the October problem). One transaction could create many slots. One instalment payment could be recorded twice | The old server | The database refuses all three, for everyone including the server |
 
+**Status on prod:** `security_loopholes_2026_12_17.sql` was run on 17 Dec 2026, and all 7 verification checks returned `true`.
+
+### F. Products on sale before their prices were approved
+- **Problem.** The public "can view" rule and checkout only checked that a price existed. They never checked `price_status = 'approved'`. A product whose price was re-proposed (pending) or rejected stayed on sale. Admins and stall owners can read every product, so the marketplace pages also showed them unapproved products at ₦0.
+- **Fix.** `supabase/sql/marketplace_price_approval_fix.sql` makes the public rule require approval, and patches the live checkout function to refuse unapproved products. In the app, the shared `isProductOnSale()` filter is now used on the marketplace list, stall pages and product pages. Tested on a copy of the database: before the fix, pending and rejected products could be seen and bought; after it, only approved ones can.
+- **Side effect.** When a supplier proposes a new price, the product comes off sale until the admin approves it.
+
 ### App code changes (also in this update)
 - **Weekly instalments** (dashboard popup and widget) are remembered and retried until recorded (section 3.1).
 - **Dashboard**: the "recent checkouts" query asked for a column (`reference`) that does not exist on prod, so it always failed quietly. It is fixed.

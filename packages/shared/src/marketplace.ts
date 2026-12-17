@@ -131,6 +131,23 @@ export interface MarketplaceProduct {
   updated_at: string;
 }
 
+/**
+ * A product is on sale ONLY when it is active AND an admin has approved both
+ * the supplier price and the marketplace price. This matches the database
+ * rule in supabase/sql/marketplace_price_approval_fix.sql. Admins and stall
+ * owners can read every product, so public pages must filter on this too.
+ */
+export function isProductOnSale(
+  p: Pick<MarketplaceProduct, "status" | "price_status" | "supplier_price" | "price_per_unit">
+): boolean {
+  return (
+    p.status === "active" &&
+    p.price_status === "approved" &&
+    p.supplier_price != null &&
+    Number(p.price_per_unit) > 0
+  );
+}
+
 export interface MarketplaceOrderItem {
   id: string;
   order_id: string;
