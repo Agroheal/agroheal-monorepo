@@ -48,11 +48,11 @@ const FarmManagement = () => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState<Partial<FarmRecord>>({});
-  const [userEmail, setUserEmail] = useState<string>("");
+  const [, setUserEmail] = useState<string>("");
 
-  const emailLower = userEmail.toLowerCase();
-  const isSuperDeveloper = emailLower === "developerelijah360@gmail.com";
-  const canEditSlots = isSuperDeveloper || isAdminUser;
+  // Slot editing used to be open to one hard-coded "super developer" email.
+  // Rights now come only from profiles.role (see isAdminUser).
+  const canEditSlots = isAdminUser;
   const canManage = isCoordinator || isAdminUser;
 
   const fetchFarmAndRecords = async () => {
@@ -78,7 +78,6 @@ const FarmManagement = () => {
     const isAdmin =
       role === "admin" ||
       role === "super_admin" ||
-      email === "developerelijah360@gmail.com" ||
       email === "estherbola888@gmail.com" ||
       email === "adetayobola299@gmail.com";
 

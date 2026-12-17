@@ -71,7 +71,6 @@ const FarmRecords = () => {
     const isAdmin =
       role === "admin" ||
       role === "super_admin" ||
-      email === "developerelijah360@gmail.com" ||
       email === "estherbola888@gmail.com" ||
       email === "adetayobola299@gmail.com";
 

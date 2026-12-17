@@ -241,7 +241,6 @@ const FarmRecordsView = () => {
     const isAdmin =
       role === "admin" ||
       role === "super_admin" ||
-      emailLower === "developerelijah360@gmail.com" ||
       emailLower === "estherbola888@gmail.com" ||
       emailLower === "adetayobola299@gmail.com";
 

@@ -17,7 +17,13 @@ export const UserRole = {
 
 export type UserRole = (typeof UserRole)[keyof typeof UserRole];
 
-export const SUPER_DEV_EMAIL = "developerelijah360@gmail.com";
+/**
+ * @deprecated Super admin access now comes ONLY from profiles.role = 'super_admin'.
+ * This address used to grant full super admin rights to whoever signed in with it.
+ * Signup does not verify email ownership, so anyone could claim it once it was free.
+ * Kept as an empty string only so old imports compile; it grants nothing.
+ */
+export const SUPER_DEV_EMAIL = "";
 
 /**
  * Normalizes any role string into a valid UserRole
@@ -54,10 +60,7 @@ export function parseUserRole(role?: string | null): UserRole {
 /**
  * Checks if a user has administrative platform privileges (admin or super_admin)
  */
-export function isPlatformAdmin(role?: string | null, email?: string | null): boolean {
-  if (email && email.trim().toLowerCase() === SUPER_DEV_EMAIL.toLowerCase()) {
-    return true;
-  }
+export function isPlatformAdmin(role?: string | null, _email?: string | null): boolean {
   const parsed = parseUserRole(role);
   return parsed === UserRole.ADMIN || parsed === UserRole.SUPER_ADMIN;
 }
@@ -79,10 +82,7 @@ export function canAccessAdminPortal(role?: string | null, email?: string | null
  * Checks if a user has access to sensitive Financial Treasury, Solvency Shield, and Payout Disbursals.
  * Strictly: super_admin, admin, and reviewer. (Support and Coordinator are strictly excluded).
  */
-export function canAccessTreasury(role?: string | null, email?: string | null): boolean {
-  if (email && email.trim().toLowerCase() === SUPER_DEV_EMAIL.toLowerCase()) {
-    return true;
-  }
+export function canAccessTreasury(role?: string | null, _email?: string | null): boolean {
   const parsed = parseUserRole(role);
   return (
     parsed === UserRole.SUPER_ADMIN ||
@@ -104,7 +104,7 @@ export function canManageFarmMemberRecords(params: {
   isAuditLocked?: boolean;
 }): boolean {
   const { role, email, isFarmCoordinator, isAuditLocked = false } = params;
-  const isSuper = email?.trim().toLowerCase() === SUPER_DEV_EMAIL.toLowerCase() || parseUserRole(role) === UserRole.SUPER_ADMIN;
+  const isSuper = parseUserRole(role) === UserRole.SUPER_ADMIN;
   if (isAuditLocked) {
     return isSuper;
   }
@@ -125,7 +125,7 @@ export function canManageFarmExpenses(params: {
   isAuditLocked?: boolean;
 }): boolean {
   const { role, email, isFarmCoordinator, isAuditLocked = false } = params;
-  const isSuper = email?.trim().toLowerCase() === SUPER_DEV_EMAIL.toLowerCase() || parseUserRole(role) === UserRole.SUPER_ADMIN;
+  const isSuper = parseUserRole(role) === UserRole.SUPER_ADMIN;
   if (isAuditLocked) {
     return isSuper;
   }
@@ -146,7 +146,7 @@ export function canManageFarmSales(params: {
   isAuditLocked?: boolean;
 }): boolean {
   const { role, email, isFarmCoordinator, isAuditLocked = false } = params;
-  const isSuper = email?.trim().toLowerCase() === SUPER_DEV_EMAIL.toLowerCase() || parseUserRole(role) === UserRole.SUPER_ADMIN;
+  const isSuper = parseUserRole(role) === UserRole.SUPER_ADMIN;
   if (isAuditLocked) {
     return isSuper;
   }
@@ -287,11 +287,9 @@ export const ALL_ROLE_PRIVILEGES: RolePrivilegeDefinition[] = [
  */
 export function getVisibleRoleCapabilities(
   role?: string | null,
-  email?: string | null
+  _email?: string | null
 ): RolePrivilegeDefinition[] {
-  const isSuper =
-    email?.trim().toLowerCase() === SUPER_DEV_EMAIL.toLowerCase() ||
-    parseUserRole(role) === UserRole.SUPER_ADMIN;
+  const isSuper = parseUserRole(role) === UserRole.SUPER_ADMIN;
 
   if (isSuper) {
     return ALL_ROLE_PRIVILEGES;
@@ -310,7 +308,6 @@ export function getVisibleRoleCapabilities(
  * - No other role can create roles.
  */
 export function canCreateRoles(role?: string | null, email?: string | null): boolean {
-  if (email && email.trim().toLowerCase() === SUPER_DEV_EMAIL.toLowerCase()) return true;
   if (parseUserRole(role) === UserRole.SUPER_ADMIN) return true;
   if (email && email.trim().toLowerCase() === ESTHER_BOLA_EMAIL.toLowerCase()) return true;
   return false;
@@ -323,9 +320,7 @@ export function getAllowedAssignableRoles(
   role?: string | null,
   email?: string | null
 ): UserRole[] {
-  const isSuper =
-    email?.trim().toLowerCase() === SUPER_DEV_EMAIL.toLowerCase() ||
-    parseUserRole(role) === UserRole.SUPER_ADMIN;
+  const isSuper = parseUserRole(role) === UserRole.SUPER_ADMIN;
 
   if (isSuper) {
     return [
@@ -357,12 +352,10 @@ export function getAllowedAssignableRoles(
 export function hasUserCapability(
   capability: RoleCapability,
   role?: string | null,
-  email?: string | null,
+  _email?: string | null,
   customOverrides?: Record<string, boolean> | null
 ): boolean {
-  const isSuper =
-    email?.trim().toLowerCase() === SUPER_DEV_EMAIL.toLowerCase() ||
-    parseUserRole(role) === UserRole.SUPER_ADMIN;
+  const isSuper = parseUserRole(role) === UserRole.SUPER_ADMIN;
 
   if (isSuper) return true;
 
@@ -392,10 +385,7 @@ export function canMutateFinancials(role?: string | null, email?: string | null)
 /**
  * Checks if a user can manage system configurations or bulk payouts
  */
-export function canManageSystemConfigs(role?: string | null, email?: string | null): boolean {
-  if (email && email.trim().toLowerCase() === SUPER_DEV_EMAIL.toLowerCase()) {
-    return true;
-  }
+export function canManageSystemConfigs(role?: string | null, _email?: string | null): boolean {
   return parseUserRole(role) === UserRole.SUPER_ADMIN;
 }
 

@@ -122,53 +122,35 @@ const MushroomVillage = () => {
               response.flw_ref ||
               reference;
             try {
-              // Insert all records in parallel for speed
-              const [slotRes, otherPaymentsRes] = await Promise.all([
-                supabase.from("slot_subscriptions").insert([
-                  {
-                    user_id: user.id,
-                    amount: slotSubscriptionAmount,
-                    slotprice: SLOT_SUBSCRIPTION_FEE,
-                    slots,
-                    status: "active",
-                    project_category: projectCategory,
-                    last_payment_date: new Date().toISOString(),
-                    next_payment_date: new Date(
-                      new Date().setDate(new Date().getDate() + 30),
-                    ).toISOString(),
-                  },
-                ]),
-                supabase.from("other_payments").insert([
-                  {
-                    user_id: user.id,
-                    payment_type: "farm_support",
-                    amount: farmSupportAmount,
-                    months: 1,
-                    slots,
-                    project_category: projectCategory,
-                    status: "success",
-                    transaction_ref: transactionRef,
-                  },
-                  {
-                    user_id: user.id,
-                    payment_type: "farm_setup",
-                    amount: farmSetupAmount,
-                    months: 1,
-                    slots,
-                    project_category: projectCategory,
-                    status: "success",
-                    transaction_ref: transactionRef,
-                  },
-                ]),
+              // SECURITY (Dec 2026): the browser used to insert an ACTIVE
+              // slot_subscriptions row here, trusting the popup's "successful"
+              // status. Anyone could call that insert directly and get free
+              // slots, and the database now blocks it. We only record the
+              // payment as PENDING with its gateway reference. An admin checks
+              // it in Flutterwave and credits the slot (Admin → Dashboard →
+              // Slot Creditor).
+              const otherPaymentsRes = await supabase.from("other_payments").insert([
+                {
+                  user_id: user.id,
+                  payment_type: "farm_support",
+                  amount: farmSupportAmount,
+                  months: 1,
+                  slots,
+                  project_category: projectCategory,
+                  status: "pending",
+                  transaction_ref: String(transactionRef),
+                },
+                {
+                  user_id: user.id,
+                  payment_type: "farm_setup",
+                  amount: farmSetupAmount,
+                  months: 1,
+                  slots,
+                  project_category: projectCategory,
+                  status: "pending",
+                  transaction_ref: String(transactionRef),
+                },
               ]);
-
-              // Check for errors from both operations
-              if (slotRes.error) {
-                console.error("Slot subscription insert error:", slotRes.error);
-                throw new Error(
-                  `Slot subscription failed: ${slotRes.error.message}`,
-                );
-              }
 
               if (otherPaymentsRes.error) {
                 console.error(
@@ -183,9 +165,8 @@ const MushroomVillage = () => {
               // All records saved successfully
               setIsProcessing(false);
               showToast({
-                title: "Payment Successful",
-                description:
-                  "Your Mushroom Village payment was recorded successfully.",
+                title: "Payment received",
+                description: `Thank you! Your slot will be added once our team confirms the payment (usually within 24 hours). Keep this reference: ${reference}`,
                 variant: "success",
               });
 

@@ -5,7 +5,6 @@ import {
   UserRole,
   parseUserRole,
   isPlatformAdmin,
-  SUPER_DEV_EMAIL,
 } from "@shared";
 
 export interface UserProfile {
@@ -138,7 +137,6 @@ export const useUserStore = create<UserState>((set, get) => ({
       const role: UserRole = parseUserRole(profile?.role);
       const email = get().session?.user?.email || profile?.email || "";
       const isSuperAdmin =
-        email.toLowerCase() === SUPER_DEV_EMAIL.toLowerCase() ||
         role === UserRole.SUPER_ADMIN;
       const isAdmin = isPlatformAdmin(role, email);
       const isCoordinator = role === UserRole.COORDINATOR;
