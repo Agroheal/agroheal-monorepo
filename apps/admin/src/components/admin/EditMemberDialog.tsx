@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import type { Member } from "@/types/admin";
 import { cleanName, cleanEmail, normalizePhoneNumber, cleanMemberId, cleanReferralCode } from "@shared/dataSanitizers";
 import { NIGERIA_STATES, getLgasForState } from "@shared/nigeriaLocations";
+import { parseUserRole } from "@shared";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { adminApiClient } from "@/lib/apiClient";
 import { useState } from "react";
@@ -128,7 +129,8 @@ export function EditMemberDialog({
   const isTargetSuper = member.role === "super_admin";
   // You can only change the role of someone whose current role you could have
   // given them yourself (e.g. a normal admin: members and Marketplace Staff only).
-  const targetRoleIsAssignable = (allowedAssignableRoles as string[]).includes(member.role || "user");
+  // parseUserRole: "member", "" and null all count as a standard member ("user").
+  const targetRoleIsAssignable = allowedAssignableRoles.includes(parseUserRole(member.role));
   const canModifyRole =
     canAssignRoles && (isSuperDeveloper || (!isTargetSuper && targetRoleIsAssignable));
 
