@@ -88,8 +88,9 @@ function formatDate(value: string): string {
 }
 
 export default function MarketplaceStallsPage() {
-  const { profile, isAdmin, isSuperDeveloper } = useAdminAuth();
-  const canManage = isAdmin || isSuperDeveloper;
+  const { profile, canManageMarketplace } = useAdminAuth();
+  // Admins and Marketplace Staff can verify stalls.
+  const canManage = canManageMarketplace;
 
   const [stalls, setStalls] = useState<MarketplaceStall[]>([]);
   const [ownerMap, setOwnerMap] = useState<Record<string, OwnerInfo>>({});
