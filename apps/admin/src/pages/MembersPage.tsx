@@ -33,6 +33,7 @@ import { exportToExcel } from "@shared/excelExport";
 import { formatWATDateTime, formatWATDate } from "@/lib/dateTimeFormat";
 import { supabase } from "@/lib/supabaseClient";
 import { adminApiClient } from "@/lib/apiClient";
+import { parseUserRole } from "@shared";
 
 export default function MembersPage() {
   const { isReadOnly, isSuperDeveloper, allowedAssignableRoles } = useAdminAuth();
@@ -228,8 +229,7 @@ export default function MembersPage() {
     if (!isSuperDeveloper) {
       // A normal admin may only change people whose current role they could
       // have given themselves (members and Marketplace Staff).
-      const assignable = allowedAssignableRoles as string[];
-      const blocked = selectedMembers.filter((m) => !assignable.includes(m.role || "user"));
+      const blocked = selectedMembers.filter((m) => !allowedAssignableRoles.includes(parseUserRole(m.role)));
       if (blocked.length > 0) {
         flash(
           setErrorMessage,
