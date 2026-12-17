@@ -20,7 +20,7 @@ import { ExpandableText } from "@/components/marketplace/ExpandableText";
 import { MarketplaceEmptyState } from "@/components/marketplace/MarketplaceEmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { STALL_TYPE_LABELS } from "@shared";
+import { STALL_TYPE_LABELS, isProductOnSale } from "@shared";
 import type { MarketplaceProduct, MarketplaceStall } from "@shared";
 
 function humanizeDocType(docType: string): string {
@@ -114,7 +114,8 @@ export default function MarketplaceStallDetail() {
       ]);
 
       if (!active) return;
-      setProducts((productRows as MarketplaceProduct[]) || []);
+      // Only products with admin-approved prices are on sale.
+      setProducts(((productRows as MarketplaceProduct[]) || []).filter(isProductOnSale));
       setStandards((standardRows as StallStandard[]) || []);
       setLoading(false);
     };

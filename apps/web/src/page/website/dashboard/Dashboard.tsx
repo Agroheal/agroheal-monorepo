@@ -175,7 +175,7 @@ const Dashboard = () => {
               .eq("user_id", user.id),
         supabase
           .from("transactions")
-          .select("id, amount, status, created_at, reference")
+          .select("id, amount, status, created_at, transaction_ref")
           .eq("user_id", user.id)
           .order("created_at", { ascending: false })
           .limit(8),

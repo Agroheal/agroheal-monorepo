@@ -34,6 +34,7 @@ import { Input } from "@/components/ui/input";
 import { formatNaira } from "@shared/businessRules";
 import {
   MARKETPLACE_ESCROW_UPFRONT_PERCENT,
+  isProductOnSale,
   type MarketplaceProduct,
   type MarketplaceStall,
 } from "@shared";
@@ -78,7 +79,9 @@ export default function MarketplaceProductDetail() {
 
       if (!active) return;
 
-      if (!productRow) {
+      // Admins and the stall owner can read unapproved products, so check here
+      // too: a product is not on sale until its prices are approved.
+      if (!productRow || !isProductOnSale(productRow as MarketplaceProduct)) {
         setLoading(false);
         return;
       }

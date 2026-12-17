@@ -227,7 +227,6 @@ export default function TreasuryPage() {
   });
 
   const isSuperAdminOrEsther =
-    profile?.email?.toLowerCase() === "developerelijah360@gmail.com" ||
     profile?.email?.toLowerCase() === "estherbola888@gmail.com" ||
     profile?.role === "super_admin";
 

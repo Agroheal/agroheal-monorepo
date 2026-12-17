@@ -10,6 +10,7 @@ import type {
   NdcCentre,
   StallVerificationStatus,
 } from "@shared";
+import { isProductOnSale } from "@shared";
 
 // ── Local shapes ─────────────────────────────────────────────────────────────
 
@@ -125,7 +126,9 @@ export const useMarketplaceStore = create<MarketplaceState>()(
       ]);
       set({
         stalls: (stalls as MarketplaceStall[]) || [],
-        products: (products as MarketplaceProduct[]) || [],
+        // Admins and stall owners can read unapproved products; the public
+        // marketplace shows only those with admin-approved prices.
+        products: ((products as MarketplaceProduct[]) || []).filter(isProductOnSale),
         ndcCentres: (ndcCentres as NdcCentre[]) || [],
         browseLoading: false,
         browseLoaded: true,

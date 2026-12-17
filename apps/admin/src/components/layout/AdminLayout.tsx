@@ -253,8 +253,7 @@ export default function AdminLayout() {
 
   const isSuperAdmin =
     isSuperDeveloper ||
-    profile?.role === "super_admin" ||
-    profile?.email?.toLowerCase() === "developerelijah360@gmail.com";
+    profile?.role === "super_admin";
 
   // Filter groups and items by user permissions
   const visibleGroups = navGroups

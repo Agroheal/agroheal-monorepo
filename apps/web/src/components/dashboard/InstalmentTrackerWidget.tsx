@@ -23,6 +23,12 @@ import { apiClient, type InstalmentPlanData } from "@/lib/apiClient";
 import { supabase } from "@/lib/supabaseClient";
 import { PaymentMethodSelector } from "../checkout/PaymentMethodSelector";
 import { usePaymentGateway } from "@/hooks/usePaymentGateway";
+import {
+  savePendingInstalmentPayment,
+  recordInstalmentPayment,
+  retryPendingInstalmentPayments,
+  scheduleInstalmentRetries,
+} from "@/lib/pendingInstalmentPayments";
 
 interface InstalmentTrackerWidgetProps {
   onPlanUpdated?: () => void;
@@ -60,6 +66,12 @@ export function InstalmentTrackerWidget({ onPlanUpdated }: InstalmentTrackerWidg
   const fetchPlanData = async () => {
     try {
       setLoading(true);
+      // Record any earlier repayment that was paid (e.g. by bank transfer) but
+      // never confirmed because the gateway popup was closed first.
+      const authUser = (await supabase.auth.getUser()).data.user;
+      if (authUser) {
+        await retryPendingInstalmentPayments(authUser.id).catch(() => 0);
+      }
       const res = await apiClient.instalments.getMyPlan();
       if (res.hasPlan && res.plan) {
         setPlan(res.plan);
@@ -175,6 +187,15 @@ export function InstalmentTrackerWidget({ onPlanUpdated }: InstalmentTrackerWidg
 
     setIsSubmitting(true);
 
+    // Remember the payment BEFORE the gateway opens, so a bank transfer that
+    // confirms after the popup is closed is still recorded later.
+    savePendingInstalmentPayment({ reference: txRef, amount: amountToPay, gateway, userId: userProfile.id });
+    let succeeded = false;
+    const refreshAfterRecord = () => {
+      fetchPlanData();
+      if (onPlanUpdated) onPlanUpdated();
+    };
+
     try {
       await launchPayment({
         gateway,
@@ -188,31 +209,41 @@ export function InstalmentTrackerWidget({ onPlanUpdated }: InstalmentTrackerWidg
           ? `Weekly Instalment + Overdue Surcharge (Week ${currentWeek})`
           : `Weekly Instalment (Week ${currentWeek})`,
         onSuccess: async (payRes) => {
+          succeeded = true;
           try {
-            await apiClient.instalments.recordGatewayPayment({
+            const result = await recordInstalmentPayment({
+              reference: txRef,
               amount: amountToPay,
-              paymentMethod: gateway,
-              reference: payRes.reference,
+              gateway,
+              gatewayRef: payRes.gatewayRef,
             });
 
-            toast({
-              title: "Instalment Paid! 🎉",
-              description: `Your payment of ₦${amountToPay.toLocaleString()} has been confirmed.`,
-            });
+            if (result === "not_yet") {
+              toast({
+                title: "Payment received — confirming",
+                description: `We are still confirming your ₦${amountToPay.toLocaleString()} payment and will keep retrying automatically. If it does not show within 30 minutes, contact support with reference ${txRef}.`,
+              });
+              scheduleInstalmentRetries(userProfile.id, refreshAfterRecord);
+            } else {
+              toast({
+                title: "Instalment Paid! 🎉",
+                description: `Your payment of ₦${amountToPay.toLocaleString()} has been confirmed.`,
+              });
+            }
 
             setShowPayModal(false);
             await fetchPlanData();
             if (onPlanUpdated) onPlanUpdated();
-          } catch (recordErr: any) {
-            console.warn("[Instalment] Repayment settlement record notice:", recordErr.message);
-            await fetchPlanData();
-            setShowPayModal(false);
           } finally {
             setIsSubmitting(false);
           }
         },
         onClose: () => {
           setIsSubmitting(false);
+          if (!succeeded) {
+            // Bank transfers usually confirm after the popup is closed.
+            scheduleInstalmentRetries(userProfile.id, refreshAfterRecord);
+          }
         },
         onError: (err) => {
           setIsSubmitting(false);

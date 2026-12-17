@@ -239,18 +239,20 @@ const OtherPayments = () => {
             response.status === "successful" ||
             response.status === "completed"
           ) {
-            // Update the record in other_payments
+            // SECURITY (Dec 2026): the browser used to mark this payment
+            // "success" itself, trusting the popup. Anyone could do that update
+            // without paying, and the database now blocks it. We only save the
+            // gateway reference. The row stays "pending" until an admin confirms it.
             await supabase
               .from("other_payments")
               .update({
-                status: "success",
-                transaction_ref: response.transaction_id,
+                transaction_ref: String(response.transaction_id || reference),
               })
               .eq("id", paymentRecord.id);
 
             showToast({
-              title: "Payment Successful",
-              description: `Your ${paymentType.replace("_", " ")} payment has been recorded.`,
+              title: "Payment received",
+              description: `Thank you! Your ${paymentType.replace("_", " ")} payment will show as confirmed once our team verifies it (usually within 24 hours). Reference: ${reference}`,
               variant: "success",
             });
 

@@ -6,7 +6,6 @@ import {
   isPlatformAdmin,
   canAccessAdminPortal,
   canAccessTreasury,
-  SUPER_DEV_EMAIL,
   ESTHER_BOLA_EMAIL,
   canCreateRoles,
   getAllowedAssignableRoles,
@@ -48,7 +47,6 @@ export async function fetchAdminProfile(userId: string) {
   return data;
 }
 
-export { SUPER_DEV_EMAIL };
 
 export const useAdminAuth = () => {
   const [session, setSession] = useState<Session | null>(null);
@@ -112,7 +110,6 @@ export const useAdminAuth = () => {
   }, []);
 
   const isSuperDeveloper =
-    profile?.email?.toLowerCase() === SUPER_DEV_EMAIL.toLowerCase() ||
     profile?.role === UserRole.SUPER_ADMIN;
   const isAdmin = isPlatformAdmin(profile?.role, profile?.email);
   const isReviewer = profile?.role === UserRole.REVIEWER;

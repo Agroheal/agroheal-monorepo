@@ -86,9 +86,7 @@ export function PlatformEconomicsEditor({ onSuccess, onError }: Props) {
         .eq("id", user.id)
         .maybeSingle();
 
-      const isSuper =
-        profile?.role === "super_admin" ||
-        user.email?.toLowerCase() === "developerelijah360@gmail.com";
+      const isSuper = profile?.role === "super_admin";
       const role = isSuper ? "super_admin" : (profile?.role || "admin");
       const hasPerm = isSuper || profile?.can_manage_system_configs === true;
       setUserRole(role);
