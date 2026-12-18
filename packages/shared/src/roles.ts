@@ -347,6 +347,12 @@ export function canCreateRoles(role?: string | null, email?: string | null): boo
 
 /**
  * Returns the list of roles that a given actor is authorized to assign.
+ *
+ * Support Specialist and Reviewer / Auditor are HIDDEN from every list until
+ * they are rebuilt (18 Dec 2026). Today they do not match their labels:
+ * the database treats Support as a full admin (is_admin includes 'support'),
+ * and Reviewer sees pages whose data the database blocks. Nobody holds either
+ * role yet. To bring one back, add it to the lists below.
  */
 export function getAllowedAssignableRoles(
   role?: string | null,
@@ -358,9 +364,7 @@ export function getAllowedAssignableRoles(
     return [
       UserRole.SUPER_ADMIN,
       UserRole.ADMIN,
-      UserRole.REVIEWER,
       UserRole.COORDINATOR,
-      UserRole.SUPPORT,
       UserRole.MARKETPLACE_STAFF,
       UserRole.MEMBER,
     ];
@@ -369,9 +373,7 @@ export function getAllowedAssignableRoles(
   const isEsther = email?.trim().toLowerCase() === ESTHER_BOLA_EMAIL.toLowerCase();
   if (isEsther) {
     return [
-      UserRole.REVIEWER,
       UserRole.COORDINATOR,
-      UserRole.SUPPORT,
       UserRole.MARKETPLACE_STAFF,
       UserRole.MEMBER,
     ];
