@@ -15,6 +15,7 @@ import {
   cleanReferralCode,
   parsePositiveInt,
 } from "@shared/dataSanitizers";
+import { UserRole, parseUserRole } from "@shared";
 
 export async function assertAuditAuthorized() {
   const {
@@ -125,6 +126,66 @@ function friendlyDbError(err: unknown, fallback: string): string {
     return "A required field is missing.";
   }
   return pgErr?.message || fallback;
+}
+
+export interface StaffCandidate {
+  id: string;
+  full_name: string;
+  email: string;
+  role: string;
+}
+
+/**
+ * Finds an existing AgroHeal account by email so it can be made Marketplace
+ * Staff. Staff must sign up themselves first: the admin portal cannot create
+ * a real login (that needs the server).
+ */
+export async function findAccountByEmail(rawEmail: string): Promise<StaffCandidate | null> {
+  const email = cleanEmail(rawEmail);
+  if (!email) return null;
+  // Case-insensitive exact match: escape the LIKE wildcards % and _ (common in emails).
+  const pattern = email.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, full_name, email, role")
+    .ilike("email", pattern)
+    .limit(2);
+  if (error) throw new Error(friendlyDbError(error, "Could not search for that email."));
+  if (!data || data.length === 0) return null;
+  if (data.length > 1) throw new Error("More than one account uses this email. Please contact the developer.");
+  const row = data[0];
+  return {
+    id: row.id,
+    full_name: row.full_name || "(no name)",
+    email: row.email || email,
+    role: row.role || "user",
+  };
+}
+
+/** Gives an existing account the Marketplace Staff role (members only). */
+export async function makeMarketplaceStaff(account: StaffCandidate): Promise<void> {
+  await assertAuditAuthorized();
+  const current = parseUserRole(account.role);
+  if (current === UserRole.MARKETPLACE_STAFF) {
+    throw new Error(`${account.full_name} is already Marketplace Staff.`);
+  }
+  if (current !== UserRole.MEMBER) {
+    throw new Error(
+      `${account.full_name} has the role "${account.role}". Only normal members can be made Marketplace Staff here.`
+    );
+  }
+  const { error } = await supabase
+    .from("profiles")
+    .update({ role: UserRole.MARKETPLACE_STAFF, updated_at: new Date().toISOString() })
+    .eq("id", account.id);
+  if (error) throw new Error(friendlyDbError(error, "Could not make this person staff."));
+
+  await recordAuditEvent({
+    action: "ASSIGN_MARKETPLACE_STAFF",
+    entity_type: "profiles",
+    entity_id: account.id,
+    payload: { target_email: account.email, target_name: account.full_name, previous_role: account.role },
+  });
 }
 
 export async function createMember(input: {
