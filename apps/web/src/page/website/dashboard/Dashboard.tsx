@@ -129,15 +129,19 @@ const Dashboard = () => {
         return;
       }
 
-      // Layer 3 Safety Net: Auto-sweep recent pending transactions on dashboard entry
-      try {
-        const sweepResult = await apiClient.checkout.verifyPending();
-        if (sweepResult?.settledCount && sweepResult.settledCount > 0) {
-          toast.success(`Payment verified! ${sweepResult.settledCount} pending transaction(s) confirmed and activated.`);
-        }
-      } catch (sweepErr) {
-        // Non-blocking background safety check
-      }
+      // Layer 3 Safety Net: auto-sweep recent pending transactions. Fired in the
+      // background (never awaited) with a short timeout, so a sleeping Render
+      // backend can never block the dashboard from rendering.
+      apiClient.checkout
+        .verifyPending({ timeout: 8000 })
+        .then((sweepResult) => {
+          if (sweepResult?.settledCount && sweepResult.settledCount > 0) {
+            toast.success(`Payment verified! ${sweepResult.settledCount} pending transaction(s) confirmed and activated.`);
+          }
+        })
+        .catch(() => {
+          // Background safety check — failures are safe to ignore.
+        });
 
       // Fetch all dashboard data in a single parallel round-trip
       const [
@@ -149,6 +153,8 @@ const Dashboard = () => {
         { data: greenCardSub },
         farmRecordsRes,
         farmGroupsRes,
+        { data: downlineRows },
+        { data: subtreeRows },
       ] = await Promise.all([
         supabase
           .from("profiles")
@@ -195,6 +201,11 @@ const Dashboard = () => {
               .ilike("email", user.email.trim())
           : Promise.resolve({ data: [] }),
         supabase.from("farm_groups").select("id, name, project_category, coordinator_id"),
+        // Downline + 5x7 matrix subtree, each in ONE round-trip (recursive CTEs
+        // evaluated inside Postgres). Replaces the former tier2→tier3→tier4 chain
+        // and the 7-level loop. See supabase/sql/dashboard_network_rpcs.sql
+        supabase.rpc("get_sponsorship_downline", { p_root: user.id, p_max_depth: 4 }),
+        supabase.rpc("get_placement_subtree", { p_root: user.id, p_max_depth: 7 }),
       ]);
 
       if (selectError || !profileData) {
@@ -285,45 +296,16 @@ const Dashboard = () => {
       const qualifiedDirects = directReferralsList.filter(isQualifiedDirect).length;
       setQualifiedDirectsCount(qualifiedDirects);
 
-      // Build enriched direct referrals with Tier 2 & Tier 3 downline enrollees
+      // Build enriched direct referrals with Tier 2/3/4 downline enrollees.
+      // The whole downline now arrives in ONE RPC round-trip (was tier2→tier3→
+      // tier4 sequential queries). See supabase/sql/dashboard_network_rpcs.sql
       let enrichedList: DirectReferralInfo[] = [];
       if (directReferralsList.length > 0) {
         try {
-          const directIds = directReferralsList.map((d: any) => d.id).filter(Boolean);
-          const { data: tier2Data } = await supabase
-            .from("profiles")
-            .select("id, full_name, referred_by, sponsor_id, member_id, created_at, total_referrals")
-            .or(`referred_by.in.(${directIds.join(",")}),sponsor_id.in.(${directIds.join(",")})`);
-
-          const t2List = tier2Data || [];
-          const t2Ids = t2List.map((t: any) => t.id).filter(Boolean);
-
-          let t3List: any[] = [];
-          if (t2Ids.length > 0) {
-            try {
-              const { data: tier3Data } = await supabase
-                .from("profiles")
-                .select("id, full_name, referred_by, sponsor_id, member_id, created_at, total_referrals")
-                .or(`referred_by.in.(${t2Ids.join(",")}),sponsor_id.in.(${t2Ids.join(",")})`);
-              t3List = tier3Data || [];
-            } catch (t3Err) {
-              console.warn("Failed to fetch Tier 3 downlines:", t3Err);
-            }
-          }
-
-          let t4List: any[] = [];
-          const t3Ids = t3List.map((t: any) => t.id).filter(Boolean);
-          if (t3Ids.length > 0) {
-            try {
-              const { data: tier4Data } = await supabase
-                .from("profiles")
-                .select("id, full_name, referred_by, sponsor_id, member_id, created_at, total_referrals")
-                .or(`referred_by.in.(${t3Ids.join(",")}),sponsor_id.in.(${t3Ids.join(",")})`);
-              t4List = tier4Data || [];
-            } catch (t4Err) {
-              console.warn("Failed to fetch Tier 4 downlines:", t4Err);
-            }
-          }
+          const downline = (downlineRows || []) as any[];
+          const t2List = downline.filter((r) => r.depth === 2);
+          const t3List = downline.filter((r) => r.depth === 3);
+          const t4List = downline.filter((r) => r.depth === 4);
 
           enrichedList = directReferralsList.map((d: any) => {
             const memberT2 = t2List.filter(
@@ -376,7 +358,7 @@ const Dashboard = () => {
             return bActive - aActive;
           });
         } catch (t2Err) {
-          console.warn("Failed to fetch Tier 2 downlines:", t2Err);
+          console.warn("Failed to build enriched downline:", t2Err);
           enrichedList = directReferralsList.map((d: any) => ({
             id: d.id,
             fullName: d.full_name || "Member",
@@ -392,7 +374,10 @@ const Dashboard = () => {
       }
       setEnrichedDirects(enrichedList);
 
-      // Fetch Authoritative 5x7 Matrix Placement Subtree (Levels 1 to 7)
+      // Build the Authoritative 5x7 Matrix Placement Subtree (Levels 1 to 7).
+      // The entire subtree (plus each member's direct sponsor count) now arrives
+      // in ONE RPC round-trip (was a 7-level sequential loop + a direct-count
+      // query). See supabase/sql/dashboard_network_rpcs.sql
       try {
         const matrixResult: MatrixLevelsData = {
           level1: [],
@@ -404,69 +389,23 @@ const Dashboard = () => {
           level7: [],
         };
 
-        let currentParentIds = [user.id];
-        const allSubtreeMembers: Array<{
-          id: string;
-          full_name: string | null;
-          member_id: string | null;
-          total_referrals: number | null;
-          matrix_position: number | null;
-          placement_parent_id: string | null;
-        }> = [];
-
-        for (let depth = 1; depth <= 7; depth++) {
-          if (currentParentIds.length === 0) break;
-
-          const { data: levelProfiles, error: lvlErr } = await supabase
-            .from("profiles")
-            .select("id, full_name, member_id, total_referrals, matrix_position, placement_parent_id, created_at")
-            .in("placement_parent_id", currentParentIds)
-            .eq("placement_status", "LOCKED")
-            .order("matrix_position", { ascending: true });
-
-          if (lvlErr || !levelProfiles || levelProfiles.length === 0) break;
-
-          const levelKey = `level${depth}` as keyof MatrixLevelsData;
-          matrixResult[levelKey] = levelProfiles.map((p) => ({
-            id: p.id,
-            fullName: p.full_name || "Member",
-            memberId: p.member_id || undefined,
-            directsCount: Number(p.total_referrals) || 0,
-          }));
-
-          allSubtreeMembers.push(...levelProfiles);
-          currentParentIds = levelProfiles.map((p) => p.id);
-        }
-
-        // Batch query direct sponsor counts for all subtree members to guarantee strict accuracy
-        const allSubtreeIds = allSubtreeMembers.map((m) => m.id);
-        if (allSubtreeIds.length > 0) {
-          const { data: directCounts } = await supabase
-            .from("profiles")
-            .select("sponsor_id")
-            .in("sponsor_id", allSubtreeIds);
-
-          if (directCounts && directCounts.length > 0) {
-            const countMap = new Map<string, number>();
-            directCounts.forEach((row: any) => {
-              if (row.sponsor_id) {
-                countMap.set(row.sponsor_id, (countMap.get(row.sponsor_id) || 0) + 1);
-              }
-            });
-
-            for (let depth = 1; depth <= 7; depth++) {
-              const levelKey = `level${depth}` as keyof MatrixLevelsData;
-              matrixResult[levelKey] = matrixResult[levelKey].map((m) => ({
-                ...m,
-                directsCount: Math.max(m.directsCount, countMap.get(m.id) || 0),
-              }));
-            }
-          }
+        for (const r of ((subtreeRows || []) as any[])) {
+          const levelKey = `level${r.depth}` as keyof MatrixLevelsData;
+          if (!matrixResult[levelKey]) continue;
+          matrixResult[levelKey].push({
+            id: r.id,
+            fullName: r.full_name || "Member",
+            memberId: r.member_id || undefined,
+            directsCount: Math.max(
+              Number(r.total_referrals) || 0,
+              Number(r.direct_sponsor_count) || 0
+            ),
+          });
         }
 
         setMatrixLevels(matrixResult);
       } catch (matrixErr) {
-        console.warn("Failed to fetch matrix levels subtree:", matrixErr);
+        console.warn("Failed to build matrix levels from subtree:", matrixErr);
       }
 
       // Calculate total slots combining slot_subscriptions AND physical farm_records
