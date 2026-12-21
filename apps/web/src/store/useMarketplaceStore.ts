@@ -11,6 +11,7 @@ import type {
   StallVerificationStatus,
 } from "@shared";
 import { isProductOnSale } from "@shared";
+import { DEMO_PRODUCTS, DEMO_STALL } from "./marketplaceDemoData";
 
 // ── Local shapes ─────────────────────────────────────────────────────────────
 
@@ -59,6 +60,8 @@ export interface MarketplaceState {
 
   // Cart (client-side only)
   cart: CartItem[];
+  // Wishlist (client-side only)
+  wishlist: MarketplaceProduct[];
 
   // ── Actions ──
   fetchBrowse: (force?: boolean) => Promise<void>;
@@ -75,6 +78,9 @@ export interface MarketplaceState {
   updateCartQty: (productId: string, quantity: number) => void;
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
+
+  /** Adds/removes a product from the wishlist. Returns true if now saved. */
+  toggleWishlist: (product: MarketplaceProduct) => boolean;
 
   fetchBuyerOrders: (userId: string) => Promise<void>;
   fetchNdcOrders: (operatorId: string) => Promise<void>;
@@ -102,6 +108,8 @@ export const useMarketplaceStore = create<MarketplaceState>()(
 
   cart: [],
 
+  wishlist: [],
+
   // ── Public browse ──────────────────────────────────────────────────────────
   fetchBrowse: async (force = false) => {
     if (!force && get().browseLoaded) return;
@@ -124,11 +132,16 @@ export const useMarketplaceStore = create<MarketplaceState>()(
           .eq("status", "active")
           .order("name", { ascending: true }),
       ]);
+      const realStalls = (stalls as MarketplaceStall[]) || [];
+      // Admins and stall owners can read unapproved products; the public
+      // marketplace shows only those with admin-approved prices.
+      const realProducts = ((products as MarketplaceProduct[]) || []).filter(isProductOnSale);
+      // In development, fall back to a sample catalogue so the cards can be
+      // tested before any real producer publishes a listing.
+      const useDemo = import.meta.env.DEV && realProducts.length === 0;
       set({
-        stalls: (stalls as MarketplaceStall[]) || [],
-        // Admins and stall owners can read unapproved products; the public
-        // marketplace shows only those with admin-approved prices.
-        products: ((products as MarketplaceProduct[]) || []).filter(isProductOnSale),
+        stalls: useDemo ? [...realStalls, DEMO_STALL] : realStalls,
+        products: useDemo ? DEMO_PRODUCTS : realProducts,
         ndcCentres: (ndcCentres as NdcCentre[]) || [],
         browseLoading: false,
         browseLoaded: true,
@@ -304,6 +317,16 @@ export const useMarketplaceStore = create<MarketplaceState>()(
 
   clearCart: () => set({ cart: [] }),
 
+  // ── Wishlist ───────────────────────────────────────────────────────────────
+  toggleWishlist: (product) => {
+    const wishlist = get().wishlist;
+    const exists = wishlist.some((p) => p.id === product.id);
+    set({
+      wishlist: exists ? wishlist.filter((p) => p.id !== product.id) : [...wishlist, product],
+    });
+    return !exists;
+  },
+
   // ── Orders ─────────────────────────────────────────────────────────────────
   // RLS decides what each person can see; these only choose the filter.
   fetchBuyerOrders: async (userId: string) => {
@@ -367,11 +390,11 @@ export const useMarketplaceStore = create<MarketplaceState>()(
   },
   }),
   {
-    // Keep only the cart between visits (so a refresh or logging in does not
-    // empty it). Prices are re-checked by the server at checkout.
+    // Keep only the cart and wishlist between visits (so a refresh or logging in
+    // does not empty them). Prices are re-checked by the server at checkout.
     name: "agroheal-marketplace-cart",
     version: 1,
-    partialize: (state) => ({ cart: state.cart }),
+    partialize: (state) => ({ cart: state.cart, wishlist: state.wishlist }),
   },
   ),
 );

@@ -46,6 +46,8 @@ const Layout = () => {
     <>
       <ScrollRestoration />
       {!hiddenPath && <Header />}
+      {/* Offsets the extra desktop nav bar above the main header row. */}
+      {!hiddenPath && <div aria-hidden="true" className="h-0 md:h-8" />}
       <Outlet />
       {!hiddenPath && <Footer />}
     </>

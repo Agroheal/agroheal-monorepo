@@ -20,12 +20,17 @@ export default {
 		},
 		extend: {
 			fontFamily: {
+				sans: [
+					'DM Sans',
+					'system-ui',
+					'sans-serif'
+				],
 				display: [
-					'Bricolage Grotesque',
+					'Space Grotesk',
 					'sans-serif'
 				],
 				body: [
-					'Plus Jakarta Sans',
+					'DM Sans',
 					'sans-serif'
 				]
 			},
