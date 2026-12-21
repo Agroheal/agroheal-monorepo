@@ -235,6 +235,7 @@ export const appRouter = createBrowserRouter([
           { path: "marketplace/become-producer", element: <BecomeProducer /> },
           { path: "marketplace/my-stall", element: <MyStall /> },
           { path: "marketplace/cart", element: <MarketplaceCart /> },
+          { path: "marketplace/wishlist", element: <MarketplaceWishlist variant="dashboard" /> },
           { path: "marketplace/checkout", element: <MarketplaceCheckout /> },
           { path: "marketplace/orders", element: <MarketplaceOrders /> },
           { path: "marketplace/ndc", element: <NdcConsole /> },
