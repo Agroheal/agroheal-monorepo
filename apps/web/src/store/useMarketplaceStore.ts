@@ -10,7 +10,7 @@ import type {
   NdcCentre,
   StallVerificationStatus,
 } from "@shared";
-import { isProductOnSale } from "@shared";
+import { isProductOnSale, getProductStatePrices } from "@shared";
 import { DEMO_PRODUCTS, DEMO_STALL } from "./marketplaceDemoData";
 
 // ── Local shapes ─────────────────────────────────────────────────────────────
@@ -19,6 +19,15 @@ export interface CartItem {
   product: MarketplaceProduct;
   quantity: number;
   stallId: string;
+  /** State the buyer is buying from (each state has its own price). */
+  state: string;
+  /** Price per unit for this state. */
+  unitPrice: number;
+}
+
+/** Stable identifier for a cart line: one line per product + state. */
+export function cartLineKey(productId: string, state: string): string {
+  return `${productId}::${state}`;
 }
 
 export interface StallStandard {
@@ -73,10 +82,13 @@ export interface MarketplaceState {
   fetchStandards: (stallId: string) => Promise<void>;
   addStandard: (payload: Omit<StallStandard, "id" | "created_at">) => Promise<void>;
 
-  /** Adds to the cart (capped at stock). Returns the quantity now in the cart. */
-  addToCart: (product: MarketplaceProduct, quantity?: number) => number;
-  updateCartQty: (productId: string, quantity: number) => void;
-  removeFromCart: (productId: string) => void;
+  /**
+   * Adds to the cart for a given state (capped at stock).
+   * Returns the quantity now in the cart for that product + state.
+   */
+  addToCart: (product: MarketplaceProduct, quantity?: number, state?: string, unitPrice?: number) => number;
+  updateCartQty: (lineKey: string, quantity: number) => void;
+  removeFromCart: (lineKey: string) => void;
   clearCart: () => void;
 
   /** Adds/removes a product from the wishlist. Returns true if now saved. */
@@ -235,6 +247,7 @@ export const useMarketplaceStore = create<MarketplaceState>()(
         available_quantity: payload.available_quantity ?? 0,
         harvest_schedule: payload.harvest_schedule ?? null,
         images: payload.images ?? [],
+        state_prices: payload.state_prices ?? [],
         status: payload.status ?? "draft",
         updated_at: new Date().toISOString(),
       };
@@ -282,28 +295,41 @@ export const useMarketplaceStore = create<MarketplaceState>()(
   },
 
   // ── Cart ───────────────────────────────────────────────────────────────────
-  addToCart: (product, quantity = 1) => {
+  addToCart: (product, quantity = 1, state, unitPrice) => {
     // Products from any number of vendors can sit in one cart; checkout
-    // splits it into one order per vendor.
+    // splits it into one order per vendor. Each state is its own line, so a
+    // buyer can take some from one state and some from another.
     // Never more than the seller has in stock.
+    const rows = getProductStatePrices(product);
+    const resolvedState = state ?? rows[0]?.state ?? "";
+    const resolvedPrice =
+      unitPrice ?? rows.find((r) => r.state === resolvedState)?.price ?? product.price_per_unit;
+    const key = cartLineKey(product.id, resolvedState);
     const cart = get().cart.map((c) => ({ ...c }));
-    const existing = cart.find((c) => c.product.id === product.id);
+    const existing = cart.find((c) => cartLineKey(c.product.id, c.state) === key);
     const wanted = (existing?.quantity ?? 0) + Math.max(1, Math.floor(quantity));
     const finalQty = capToStock(wanted, product.available_quantity);
     if (existing) {
       existing.quantity = finalQty;
       existing.product = product; // refresh price/stock snapshot
+      existing.unitPrice = resolvedPrice;
     } else {
-      cart.push({ product, quantity: finalQty, stallId: product.stall_id });
+      cart.push({
+        product,
+        quantity: finalQty,
+        stallId: product.stall_id,
+        state: resolvedState,
+        unitPrice: resolvedPrice,
+      });
     }
     set({ cart });
     return finalQty;
   },
 
-  updateCartQty: (productId, quantity) => {
+  updateCartQty: (lineKey, quantity) => {
     const cart = get()
       .cart.map((c) =>
-        c.product.id === productId
+        cartLineKey(c.product.id, c.state) === lineKey
           ? { ...c, quantity: capToStock(Math.floor(quantity), c.product.available_quantity) }
           : c,
       )
@@ -311,8 +337,8 @@ export const useMarketplaceStore = create<MarketplaceState>()(
     set({ cart });
   },
 
-  removeFromCart: (productId) => {
-    set({ cart: get().cart.filter((c) => c.product.id !== productId) });
+  removeFromCart: (lineKey) => {
+    set({ cart: get().cart.filter((c) => cartLineKey(c.product.id, c.state) !== lineKey) });
   },
 
   clearCart: () => set({ cart: [] }),
@@ -393,8 +419,21 @@ export const useMarketplaceStore = create<MarketplaceState>()(
     // Keep only the cart and wishlist between visits (so a refresh or logging in
     // does not empty them). Prices are re-checked by the server at checkout.
     name: "agroheal-marketplace-cart",
-    version: 1,
+    version: 2,
     partialize: (state) => ({ cart: state.cart, wishlist: state.wishlist }),
+    // v1 lines had no state/price. Carry them over with the product's base price.
+    migrate: (persisted: any) => {
+      const cart = (persisted?.cart ?? []).map((c: any) => ({
+        ...c,
+        state: c.state ?? getProductStatePrices(c.product)[0]?.state ?? "",
+        unitPrice:
+          c.unitPrice ??
+          getProductStatePrices(c.product).find((r) => r.state === (c.state ?? ""))?.price ??
+          c.product?.price_per_unit ??
+          0,
+      }));
+      return { ...persisted, cart };
+    },
   },
   ),
 );
@@ -465,7 +504,7 @@ export function groupCartByStall(cart: CartItem[]): Array<{ stallId: string; ite
       groups.push(g);
     }
     g.items.push(c);
-    g.subtotal += c.product.price_per_unit * c.quantity;
+    g.subtotal += c.unitPrice * c.quantity;
   }
   return groups;
 }
@@ -473,7 +512,7 @@ export function groupCartByStall(cart: CartItem[]): Array<{ stallId: string; ite
 // ── Selectors / helpers ──────────────────────────────────────────────────────
 
 export function getCartTotal(cart: CartItem[]): number {
-  return cart.reduce((sum, c) => sum + c.product.price_per_unit * c.quantity, 0);
+  return cart.reduce((sum, c) => sum + c.unitPrice * c.quantity, 0);
 }
 
 export function getCartCount(cart: CartItem[]): number {

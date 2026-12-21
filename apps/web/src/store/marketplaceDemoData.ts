@@ -1,4 +1,4 @@
-import type { MarketplaceProduct, MarketplaceStall } from "@shared";
+import type { MarketplaceProduct, MarketplaceStall, ProductStatePrice } from "@shared";
 
 /**
  * DEV-ONLY sample catalogue.
@@ -32,7 +32,7 @@ export const DEMO_STALL: MarketplaceStall = {
 type DemoProductInput = Pick<
   MarketplaceProduct,
   "id" | "name" | "slug" | "category" | "tier" | "unit" | "price_per_unit" | "available_quantity" | "images"
->;
+> & { state_prices: ProductStatePrice[] };
 
 function demoProduct(input: DemoProductInput): MarketplaceProduct {
   return {
@@ -60,6 +60,10 @@ export const DEMO_PRODUCTS: MarketplaceProduct[] = [
     unit: "kg",
     price_per_unit: 1200,
     available_quantity: 500,
+    state_prices: [
+      { state: "Lagos", price: 1300 },
+      { state: "Ogun", price: 1200 },
+    ],
     images: [
       "https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=fresh%20ripe%20red%20tomatoes%20in%20a%20woven%20basket%20on%20a%20farm%20table%2C%20natural%20lighting&image_size=landscape_4_3",
     ],
@@ -73,6 +77,11 @@ export const DEMO_PRODUCTS: MarketplaceProduct[] = [
     unit: "kg",
     price_per_unit: 900,
     available_quantity: 1000,
+    state_prices: [
+      { state: "Lagos", price: 950 },
+      { state: "Ogun", price: 900 },
+      { state: "Oyo", price: 880 },
+    ],
     images: [
       "https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=dried%20yellow%20maize%20corn%20cobs%20in%20an%20open%20sack%20at%20a%20farm%20harvest%2C%20natural%20lighting&image_size=landscape_4_3",
     ],
@@ -86,6 +95,10 @@ export const DEMO_PRODUCTS: MarketplaceProduct[] = [
     unit: "kg",
     price_per_unit: 1500,
     available_quantity: 300,
+    state_prices: [
+      { state: "Lagos", price: 1600 },
+      { state: "Ogun", price: 1500 },
+    ],
     images: [
       "https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=fresh%20red%20bell%20peppers%20piled%20in%20a%20basket%20at%20a%20market%20stall%2C%20natural%20lighting&image_size=landscape_4_3",
     ],

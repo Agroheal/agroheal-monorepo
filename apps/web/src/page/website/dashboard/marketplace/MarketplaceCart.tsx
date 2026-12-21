@@ -14,6 +14,7 @@ import {
   getCartCount,
   groupCartByStall,
   useMarketplaceStore,
+  cartLineKey,
 } from "@/store/useMarketplaceStore";
 import { useAuth } from "@/hooks/useAuth";
 import { formatNaira } from "@shared/businessRules";
@@ -84,10 +85,11 @@ export default function MarketplaceCart() {
               <span className="text-xs text-gray-500">{formatNaira(group.subtotal)}</span>
             </div>
           {group.items.map((item) => {
-            const lineTotal = item.product.price_per_unit * item.quantity;
+            const lineKey = cartLineKey(item.product.id, item.state);
+            const lineTotal = item.unitPrice * item.quantity;
             return (
               <Card
-                key={item.product.id}
+                key={lineKey}
                 className="rounded-2xl border-gray-200"
               >
                 <CardContent className="flex items-center gap-4 p-4">
@@ -110,8 +112,8 @@ export default function MarketplaceCart() {
                       {item.product.name}
                     </h3>
                     <p className="text-xs text-gray-500">
-                      {formatNaira(item.product.price_per_unit)} per{" "}
-                      {item.product.unit}
+                      {formatNaira(item.unitPrice)} per {item.product.unit}
+                      {item.state ? ` · ${item.state}` : ""}
                     </p>
 
                     <div className="mt-2 flex items-center gap-3">
@@ -123,7 +125,7 @@ export default function MarketplaceCart() {
                           disabled={item.quantity <= 1}
                           onClick={() =>
                             updateCartQty(
-                              item.product.id,
+                              lineKey,
                               item.quantity - 1,
                             )
                           }
@@ -144,7 +146,7 @@ export default function MarketplaceCart() {
                           }
                           onClick={() =>
                             updateCartQty(
-                              item.product.id,
+                              lineKey,
                               item.quantity + 1,
                             )
                           }
@@ -157,7 +159,7 @@ export default function MarketplaceCart() {
                         variant="ghost"
                         size="sm"
                         className="text-red-600 hover:text-red-700"
-                        onClick={() => removeFromCart(item.product.id)}
+                        onClick={() => removeFromCart(lineKey)}
                       >
                         <Trash2 className="h-4 w-4" />
                         Remove

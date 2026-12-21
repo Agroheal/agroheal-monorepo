@@ -138,7 +138,7 @@ export default function Header() {
         <div className="flex items-center gap-3 h-16 md:h-20 md:gap-6">
           {/* Logo */}
           <Link to="/" className="flex shrink-0 items-center gap-2 group">
-            <img src={AgrohealImages.HeaderLogo} alt="Agroheal" className="w-36 md:w-40" />
+            <img src={AgrohealImages.HeaderLogo} alt="Agroheal" className="w-24 sm:w-32 md:w-40" />
           </Link>
 
           {/* Search */}
@@ -195,18 +195,19 @@ export default function Header() {
             </div>
           </form>
 
-          <div className="hidden md:flex items-center gap-3 ml-auto">
+          <div className="ml-auto flex items-center gap-1.5 md:gap-3">
             {/* Account dropdown */}
             <div className="relative" ref={accountRef}>
               <button
                 type="button"
                 onClick={() => setIsAccountOpen((v) => !v)}
-                className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-xs transition hover:border-gray-300 cursor-pointer"
+                aria-label="Account menu"
+                className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-sm font-semibold text-gray-700 shadow-xs transition hover:border-gray-300 cursor-pointer md:px-4"
               >
                 <User className="h-4 w-4" />
-                Account
+                <span className="hidden md:inline">Account</span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform ${isAccountOpen ? "rotate-180" : ""}`}
+                  className={`hidden h-3.5 w-3.5 transition-transform md:block ${isAccountOpen ? "rotate-180" : ""}`}
                 />
               </button>
 

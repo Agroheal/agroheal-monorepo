@@ -66,7 +66,7 @@ export default function MarketplaceCheckout() {
     setProcessing(true);
     try {
       const res = await apiClient.marketplace.createCheckout({
-        items: cart.map((c) => ({ product_id: c.product.id, quantity: c.quantity })),
+        items: cart.map((c) => ({ product_id: c.product.id, quantity: c.quantity, state: c.state })),
         ndcId,
       });
       if (!res.success || !res.group_id) {

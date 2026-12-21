@@ -1,15 +1,28 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Heart, MapPin, Minus, Plus, ShoppingCart } from "lucide-react";
 import type { MarketplaceProduct } from "@shared";
+import { getProductStatePrices } from "@shared";
 import { formatNaira } from "@shared/businessRules";
 import { MarketplaceTierBadge } from "./MarketplaceTierBadge";
-import { useMarketplaceStore } from "@/store/useMarketplaceStore";
+import { useMarketplaceStore, cartLineKey } from "@/store/useMarketplaceStore";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function MarketplaceProductCard({ product }: { product: MarketplaceProduct }) {
   const image = product.images?.[0];
+  const [open, setOpen] = useState(false);
 
   const cart = useMarketplaceStore((s) => s.cart);
+  const stall = useMarketplaceStore((s) => s.stalls.find((x) => x.id === product.stall_id));
   const addToCart = useMarketplaceStore((s) => s.addToCart);
   const updateCartQty = useMarketplaceStore((s) => s.updateCartQty);
   const removeFromCart = useMarketplaceStore((s) => s.removeFromCart);
@@ -18,8 +31,16 @@ export function MarketplaceProductCard({ product }: { product: MarketplaceProduc
 
   const stock = Math.floor(product.available_quantity ?? 0);
   const inStock = product.status === "active" && stock > 0;
-  const inCart = cart.find((c) => c.product.id === product.id)?.quantity ?? 0;
-  const remaining = Math.max(stock - inCart, 0);
+
+  // The states this product is sold in. Falls back to the stall's state.
+  const statePrices = getProductStatePrices(product);
+  const rows = statePrices.length
+    ? statePrices
+    : [{ state: stall?.state ?? "Available", price: product.price_per_unit }];
+  const lead = rows[0];
+
+  const qtyFor = (state: string) =>
+    cart.find((c) => cartLineKey(c.product.id, c.state) === cartLineKey(product.id, state))?.quantity ?? 0;
 
   return (
     <div className="group flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-all hover:border-emerald-300 hover:shadow-md">
@@ -72,11 +93,17 @@ export function MarketplaceProductCard({ product }: { product: MarketplaceProduc
         )}
 
         <div className="mt-auto pt-3">
-          <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
-            <p className="min-w-0 break-words text-sm font-bold text-emerald-700">
-              {formatNaira(product.price_per_unit)}
-              <span className="ml-1 text-[11px] font-normal text-gray-400">/ {product.unit}</span>
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1 text-[11px] font-medium text-gray-500">
+                <MapPin className="h-3 w-3 shrink-0 text-emerald-600" />
+                <span className="truncate">{lead.state}</span>
+              </p>
+              <p className="mt-0.5 break-words text-sm font-bold text-emerald-700">
+                {formatNaira(lead.price)}
+                <span className="ml-1 text-[11px] font-normal text-gray-400">/ {product.unit}</span>
+              </p>
+            </div>
             <span className={cn("shrink-0 text-[11px]", inStock ? "text-gray-500" : "text-red-500")}>
               {inStock ? `${stock} ${product.unit} available` : "Out of stock"}
             </span>
@@ -91,42 +118,100 @@ export function MarketplaceProductCard({ product }: { product: MarketplaceProduc
               >
                 Out of stock
               </button>
-            ) : inCart === 0 ? (
+            ) : (
               <button
                 type="button"
-                onClick={() => addToCart(product, 1)}
+                onClick={() => setOpen(true)}
                 className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 py-2 text-[13px] font-semibold text-white transition hover:bg-emerald-800 active:scale-[0.98]"
               >
                 <ShoppingCart className="h-4 w-4" />
-                Add to cart
+                Purchase
               </button>
-            ) : (
-              <div className="flex items-center justify-between rounded-lg border border-emerald-600 bg-emerald-50 p-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    inCart <= 1 ? removeFromCart(product.id) : updateCartQty(product.id, inCart - 1)
-                  }
-                  aria-label="Reduce quantity"
-                  className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-emerald-700 shadow-sm transition hover:bg-emerald-100"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <span className="text-sm font-bold text-emerald-800">{inCart}</span>
-                <button
-                  type="button"
-                  onClick={() => addToCart(product, 1)}
-                  disabled={remaining <= 0}
-                  aria-label="Increase quantity"
-                  className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
             )}
           </div>
         </div>
       </div>
+
+      {/* Buy pop-up: one row per state, each with its own counter. */}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="break-words">Buy {product.name}</DialogTitle>
+            <DialogDescription>
+              Choose how many {product.unit} you want from each state.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2">
+            {rows.map((row) => {
+              const qty = qtyFor(row.state);
+              const remaining = Math.max(stock - qty, 0);
+              return (
+                <div
+                  key={row.state}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1 text-sm font-semibold text-gray-900">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                      <span className="truncate">{row.state}</span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      {formatNaira(row.price)} / {product.unit}
+                    </p>
+                  </div>
+
+                  {qty === 0 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => addToCart(product, 1, row.state, row.price)}
+                      className="shrink-0 rounded-lg bg-emerald-600 hover:bg-emerald-700"
+                    >
+                      <Plus className="mr-1 h-3.5 w-3.5" />
+                      Add
+                    </Button>
+                  ) : (
+                    <div className="flex shrink-0 items-center rounded-lg border border-emerald-600 bg-emerald-50 p-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          qty <= 1
+                            ? removeFromCart(cartLineKey(product.id, row.state))
+                            : updateCartQty(cartLineKey(product.id, row.state), qty - 1)
+                        }
+                        aria-label={`Reduce ${row.state} quantity`}
+                        className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-emerald-700 shadow-sm transition hover:bg-emerald-100"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span className="w-8 text-center text-sm font-bold text-emerald-800">{qty}</span>
+                      <button
+                        type="button"
+                        disabled={remaining <= 0}
+                        onClick={() => addToCart(product, 1, row.state, row.price)}
+                        aria-label={`Increase ${row.state} quantity`}
+                        className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" className="rounded-xl" onClick={() => setOpen(false)}>
+              Keep shopping
+            </Button>
+            <Button asChild className="rounded-xl bg-emerald-600 hover:bg-emerald-700">
+              <Link to="/marketplace/cart">View cart</Link>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
