@@ -346,10 +346,10 @@ const Signup = () => {
   });
 
   return (
-    <div className="flex min-h-screen bg-white">
+    <div className="flex min-h-screen bg-white md:h-screen md:overflow-hidden">
       <Toaster />
 
-      <div className="flex min-h-screen flex-1 flex-col overflow-y-auto px-6 py-6 sm:px-10">
+      <div className="flex min-h-screen flex-1 flex-col overflow-y-auto px-6 py-5 sm:px-10 md:min-h-0">
         {/* Logo */}
         <motion.div {...fadeUp(0)} className="flex w-fit items-center">
           <Link to="/" className="flex items-center">
@@ -357,8 +357,8 @@ const Signup = () => {
           </Link>
         </motion.div>
 
-        <div className="flex flex-1 items-center justify-center py-8">
-          <div className="w-full max-w-[440px]">
+        <div className="flex flex-1 items-center justify-center py-4">
+          <div className="w-full max-w-[480px]">
             {isEmailConfirmationPending ? (
               <motion.div
                 {...fadeUp(0.1)}
@@ -410,14 +410,14 @@ const Signup = () => {
             ) : (
               <>
                 {/* Heading */}
-                <motion.div {...fadeUp(0.1)} className="mb-6 text-center">
+                <motion.div {...fadeUp(0.1)} className="mb-5 text-center">
                   <h1
                     className="text-3xl font-bold text-gray-900 sm:text-4xl"
                     style={{ fontFamily: "'Georgia', serif" }}
                   >
                     Create your account
                   </h1>
-                  <p className="mt-2 text-sm text-gray-500">
+                  <p className="mt-1.5 text-sm text-gray-500">
                     Start your organic farming journey today
                   </p>
                 </motion.div>
@@ -425,9 +425,9 @@ const Signup = () => {
                 {/* Card */}
                 <motion.div
                   {...fadeUp(0.2)}
-                  className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
+                  className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm"
                 >
-                  <motion.form className="space-y-3.5" onSubmit={handleSignup}>
+                  <motion.form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={handleSignup}>
                     {/* Full Name */}
                     <div className="space-y-1.5">
                       <Label htmlFor="name" className="text-xs font-semibold text-gray-600">Full name</Label>
@@ -445,8 +445,25 @@ const Signup = () => {
                       </div>
                     </div>
 
-                    {/* Phone Number (Optional) */}
+                    {/* Email */}
                     <div className="space-y-1.5">
+                      <Label htmlFor="email" className="text-xs font-semibold text-gray-600">Email address</Label>
+                      <div className="relative">
+                        <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Input
+                          id="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          type="email"
+                          placeholder="you@example.com"
+                          className="pl-10 h-11 bg-gray-50 border-gray-200 rounded-xl text-sm focus:border-gray-400 focus:ring-gray-400/20 transition-all"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    {/* Phone Number (Optional) */}
+                    <div className="space-y-1.5 sm:col-span-2">
                       <div className="flex items-center justify-between">
                         <Label htmlFor="phone" className="text-xs font-semibold text-gray-600">Phone number</Label>
                         <span className="text-[11px] font-medium text-gray-400">(Optional)</span>
@@ -478,23 +495,6 @@ const Signup = () => {
                       </div>
                     </div>
 
-                    {/* Email */}
-                    <div className="space-y-1.5">
-                      <Label htmlFor="email" className="text-xs font-semibold text-gray-600">Email address</Label>
-                      <div className="relative">
-                        <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                        <Input
-                          id="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          type="email"
-                          placeholder="you@example.com"
-                          className="pl-10 h-11 bg-gray-50 border-gray-200 rounded-xl text-sm focus:border-gray-400 focus:ring-gray-400/20 transition-all"
-                          required
-                        />
-                      </div>
-                    </div>
-
                     {/* Password */}
                     <div className="space-y-1.5">
                       <Label htmlFor="password" className="text-xs font-semibold text-gray-600">Password</Label>
@@ -522,7 +522,6 @@ const Signup = () => {
                           )}
                         </button>
                       </div>
-                      <PasswordRequirementsTracker password={password} />
                     </div>
 
                     {/* Referral / Sponsor Resolution */}
@@ -611,8 +610,13 @@ const Signup = () => {
                       )}
                     </div>
 
+                    {/* Password strength / requirements */}
+                    <div className="sm:col-span-2">
+                      <PasswordRequirementsTracker password={password} />
+                    </div>
+
                     {/* Terms checkbox */}
-                    <div className="flex items-start gap-2 pt-0.5">
+                    <div className="flex items-start gap-2 pt-0.5 sm:col-span-2">
                       <Checkbox
                         id="terms"
                         checked={termsAccepted}
@@ -641,7 +645,7 @@ const Signup = () => {
                     </div>
 
                     {/* Submit Button */}
-                    <div className="pt-1">
+                    <div className="pt-1 sm:col-span-2">
                       <Button
                         type="submit"
                         size="lg"
@@ -665,7 +669,7 @@ const Signup = () => {
                 </motion.div>
 
                 {/* Privacy notice */}
-                <p className="mt-4 text-center text-xs text-gray-400">
+                <p className="mt-3 text-center text-xs text-gray-400">
                   By continuing, you acknowledge Agroheal's{" "}
                   <Link to="/legal#privacy" className="underline underline-offset-2 transition-colors hover:text-gray-600">
                     Privacy Policy
@@ -674,7 +678,7 @@ const Signup = () => {
                 </p>
 
                 {/* Already have account */}
-                <div className="mt-4 text-center text-sm text-gray-500">
+                <div className="mt-3 text-center text-sm text-gray-500">
                   Already have an account?{" "}
                   <Link
                     to={redirectUrl !== "/dashboard" ? `/signin?redirect=${encodeURIComponent(redirectUrl)}` : "/signin"}
@@ -685,7 +689,7 @@ const Signup = () => {
                 </div>
 
                 {/* Back to home */}
-                <div className="mt-3 text-center">
+                <div className="mt-2 text-center">
                   <Link
                     to="/"
                     className="text-xs text-gray-400 transition-colors hover:text-gray-600"
