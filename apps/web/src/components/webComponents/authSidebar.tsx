@@ -39,8 +39,8 @@ const AuthSidebar = () => {
   }, [images.length]);
 
   return (
-    <div className="relative hidden h-screen w-full shrink-0 bg-white p-3 md:sticky md:top-0 md:block md:w-[46%] lg:w-[48%] xl:w-[50%] xl:p-4">
-      <div className="relative h-full min-h-[70vh] w-full overflow-hidden rounded-3xl bg-emerald-950">
+    <div className="relative hidden h-screen w-full shrink-0 bg-white md:sticky md:top-0 md:flex md:items-center md:justify-center md:w-[38%] md:max-w-[460px] md:px-4 md:py-6 lg:w-[40%] xl:w-[42%] xl:max-w-[540px] xl:px-6 xl:py-8">
+      <div className="relative h-full max-h-[700px] w-full overflow-hidden rounded-3xl bg-emerald-950">
         {images.map((src, index) => (
           <img
             key={`${src}-${index}`}
