@@ -39,6 +39,7 @@ import {
 import { CutoverCountdownBanner } from "@/components/common/CutoverCountdownBanner";
 import { getEntryPricing, isPostCutover } from "@shared/cutover";
 import { FLUTTERWAVE_KEYS } from "@/config/Index";
+import { NOMBA_ENABLED } from "@/config/Index";
 import { openNombaInlineModal } from "@/components/checkout/NombaInlineModal";
 
 async function ensureFlutterwaveScript(): Promise<boolean> {
@@ -259,7 +260,9 @@ const Checkout = () => {
   };
 
   const [isProcessing, setIsProcessing] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<"flutterwave" | "nomba" | "wallet">("nomba");
+  const [paymentMethod, setPaymentMethod] = useState<"flutterwave" | "nomba" | "wallet">(
+    NOMBA_ENABLED ? "nomba" : "flutterwave"
+  );
   const [walletBalance, setWalletBalance] = useState<number>(0);
   const [lockedLedgerBalance, setLockedLedgerBalance] = useState<number>(0);
   const [isLoadingProfile, setIsLoadingProfile] = useState<boolean>(true);
@@ -1352,7 +1355,8 @@ const Checkout = () => {
                 </div>
 
                 <div className="space-y-3">
-                  {/* Nomba Option */}
+                  {/* Nomba Option (paused — see NOMBA_ENABLED) */}
+                  {NOMBA_ENABLED && (
                   <div
                     onClick={() => setPaymentMethod("nomba")}
                     className={`cursor-pointer rounded-xl border-2 p-4 transition-all flex items-center justify-between gap-3 select-none ${
@@ -1388,6 +1392,7 @@ const Checkout = () => {
                       className="w-4 h-4 text-emerald-800 focus:ring-emerald-800 accent-emerald-800 cursor-pointer"
                     />
                   </div>
+                  )}
 
                   {/* Flutterwave Option */}
                   <div

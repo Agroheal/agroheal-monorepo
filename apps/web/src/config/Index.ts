@@ -29,3 +29,8 @@ export const SERVER_API_URL =
 // API v1 Base URL — all Express routes use the /api/v1 prefix
 export const API_BASE_URL = `${SERVER_API_URL.replace(/\/+$/, "")}/api/v1`;
 
+// Nomba payment rail switch. Paused (see git history) — the server-side Nomba
+// checkout was hanging (no checkoutUrl returned), leaving users on an endless
+// spinner. Flip to true to re-enable the Nomba option everywhere at once.
+export const NOMBA_ENABLED = false;
+
