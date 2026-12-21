@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useMarketplaceStore } from "@/store/useMarketplaceStore";
@@ -6,6 +6,33 @@ import { MarketplaceProductCard } from "@/components/marketplace/MarketplaceProd
 import { MarketplaceEmptyState } from "@/components/marketplace/MarketplaceEmptyState";
 import { MarketplaceHero } from "@/components/marketplace/MarketplaceHero";
 import type { MarketplaceStall } from "@shared";
+
+// Insert a full-width banner after every 2 rows of the widest (5-column) grid.
+const BANNER_EVERY = 10;
+
+function FestiveDiscountBanner() {
+  return (
+    <div className="col-span-full flex flex-col items-center justify-center gap-1 rounded-2xl bg-gradient-to-r from-emerald-700 via-emerald-600 to-lime-500 px-6 py-8 text-center text-white shadow-sm">
+      <span className="text-[11px] font-bold uppercase tracking-[0.25em] text-white/85">
+        Festive period
+      </span>
+      <span className="text-3xl font-extrabold leading-none sm:text-4xl">
+        70% discount
+      </span>
+    </div>
+  );
+}
+
+function MemberInstalmentBanner() {
+  return (
+    <div className="col-span-full flex items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 px-6 py-8 text-center shadow-sm">
+      <span className="text-base font-bold text-emerald-900 sm:text-lg">
+        Any instalment payment to become a member
+      </span>
+    </div>
+  );
+}
+
 
 export default function MarketplaceBrowse() {
   const stalls = useMarketplaceStore((s) => s.stalls);
@@ -101,9 +128,22 @@ export default function MarketplaceBrowse() {
               {filtered.length} {filtered.length === 1 ? "listing" : "listings"}
             </p>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {filtered.map((product) => (
-                <MarketplaceProductCard key={product.id} product={product} />
-              ))}
+              {filtered.map((product, index) => {
+                const position = index + 1;
+                const showBanner = position % BANNER_EVERY === 0;
+                const bannerIndex = Math.floor(position / BANNER_EVERY) - 1;
+                return (
+                  <Fragment key={product.id}>
+                    <MarketplaceProductCard product={product} />
+                    {showBanner &&
+                      (bannerIndex % 2 === 0 ? (
+                        <FestiveDiscountBanner />
+                      ) : (
+                        <MemberInstalmentBanner />
+                      ))}
+                  </Fragment>
+                );
+              })}
             </div>
           </>
         )}
