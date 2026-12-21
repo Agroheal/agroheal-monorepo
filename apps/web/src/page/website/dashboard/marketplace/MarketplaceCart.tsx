@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
+  MapPin,
   Minus,
   Plus,
   ShoppingCart,
@@ -113,8 +114,13 @@ export default function MarketplaceCart() {
                     </h3>
                     <p className="text-xs text-gray-500">
                       {formatNaira(item.unitPrice)} per {item.product.unit}
-                      {item.state ? ` · ${item.state}` : ""}
                     </p>
+                    {item.state ? (
+                      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                        <MapPin className="h-3 w-3" />
+                        {item.state}
+                      </span>
+                    ) : null}
 
                     <div className="mt-2 flex items-center gap-3">
                       <div className="flex items-center rounded-lg border border-gray-200">

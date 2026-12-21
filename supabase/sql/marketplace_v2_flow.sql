@@ -411,6 +411,7 @@ DECLARE
   v_state     text;
   v_state_price numeric;
   v_unit_price  numeric;
+  v_item_ndc_id uuid;
   v_product   public.marketplace_products%ROWTYPE;
   v_stall     public.marketplace_stalls%ROWTYPE;
   v_order_id  uuid;
@@ -448,6 +449,26 @@ BEGIN
       RAISE EXCEPTION 'Quantity must be greater than zero';
     END IF;
     v_state := NULLIF(trim(COALESCE(v_item->>'state', '')), '');
+
+    -- Each state has its own pickup centre. The buyer picks one per state.
+    v_item_ndc_id := NULL;
+    BEGIN
+      v_item_ndc_id := NULLIF(trim(COALESCE(v_item->>'ndc_id', '')), '')::uuid;
+    EXCEPTION WHEN others THEN
+      RAISE EXCEPTION 'Invalid pickup centre';
+    END;
+    IF v_item_ndc_id IS NULL THEN
+      v_item_ndc_id := p_ndc_id;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.ndc_centres WHERE id = v_item_ndc_id AND status = 'active') THEN
+      RAISE EXCEPTION 'Choose an active pickup centre';
+    END IF;
+    IF v_state IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.ndc_centres
+      WHERE id = v_item_ndc_id AND lower(state) = lower(v_state)
+    ) THEN
+      RAISE EXCEPTION 'The pickup centre must be in %', v_state;
+    END IF;
 
     SELECT * INTO v_product FROM public.marketplace_products
     WHERE id = (v_item->>'product_id')::uuid
@@ -491,7 +512,7 @@ BEGIN
       INSERT INTO public.marketplace_orders
         (buyer_id, stall_id, ndc_id, group_id, order_number, status, delivery_fee)
       VALUES
-        (v_buyer, v_stall.id, p_ndc_id, v_group_id,
+        (v_buyer, v_stall.id, v_item_ndc_id, v_group_id,
          'MKT-ORD-' || floor(extract(epoch FROM now()))::bigint || '-' || substr(md5(random()::text), 1, 6),
          'pending', 0)
       RETURNING id INTO v_order_id;

@@ -121,7 +121,7 @@ export default function Header() {
     <nav className={navClassName}>
       {/* Top nav bar */}
       <div className="hidden bg-[#0e1b12] md:block">
-        <div className="container mx-auto flex h-8 items-center justify-end gap-6 px-4">
+        <div className="container mx-auto flex h-8 items-center justify-end gap-4 px-4 lg:gap-6">
           {navLinks.map((link) => (
             <Link
               key={link.name}
@@ -153,8 +153,8 @@ export default function Header() {
                   className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-sm text-gray-700 outline-none placeholder:text-gray-400"
                 />
               </div>
-              <div className="my-2.5 w-px shrink-0 bg-gray-200" />
-              <div className="flex shrink-0 items-center">
+              <div className="my-2.5 hidden w-px shrink-0 bg-gray-200 lg:block" />
+              <div className="hidden shrink-0 items-center lg:flex">
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
@@ -169,8 +169,8 @@ export default function Header() {
                   ))}
                 </select>
               </div>
-              <div className="my-2.5 w-px shrink-0 bg-gray-200" />
-              <div className="flex shrink-0 items-center">
+              <div className="my-2.5 hidden w-px shrink-0 bg-gray-200 lg:block" />
+              <div className="hidden shrink-0 items-center lg:flex">
                 <MapPin className="ml-3 h-4 w-4 shrink-0 text-gray-400" />
                 <select
                   value={location}
@@ -202,12 +202,12 @@ export default function Header() {
                 type="button"
                 onClick={() => setIsAccountOpen((v) => !v)}
                 aria-label="Account menu"
-                className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-sm font-semibold text-gray-700 shadow-xs transition hover:border-gray-300 cursor-pointer md:px-4"
+                className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-sm font-semibold text-gray-700 shadow-xs transition hover:border-gray-300 cursor-pointer lg:px-4"
               >
                 <User className="h-4 w-4" />
-                <span className="hidden md:inline">Account</span>
+                <span className="hidden lg:inline">Account</span>
                 <ChevronDown
-                  className={`hidden h-3.5 w-3.5 transition-transform md:block ${isAccountOpen ? "rotate-180" : ""}`}
+                  className={`hidden h-3.5 w-3.5 transition-transform lg:block ${isAccountOpen ? "rotate-180" : ""}`}
                 />
               </button>
 
