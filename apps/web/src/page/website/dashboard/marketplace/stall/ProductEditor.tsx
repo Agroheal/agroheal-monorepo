@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Info, X } from "lucide-react";
+import { Info, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,7 +8,9 @@ import { useMarketplaceStore } from "@/store/useMarketplaceStore";
 import { removeMarketplaceFile } from "@/lib/marketplaceUploads";
 import { formatNaira } from "@shared/businessRules";
 import {
+  NIGERIA_STATES,
   PRODUCT_TIER_LABELS,
+  getProductStatePrices,
   type MarketplaceProduct,
   type MarketplaceProductStatus,
   type MarketplaceStall,
@@ -27,12 +29,17 @@ import {
   textareaClass,
 } from "./stallHelpers";
 
+interface StatePriceRow {
+  state: string;
+  price: string;
+}
+
 interface FormState {
   name: string;
   category: string;
   description: string;
   unit: string;
-  proposed_price: string;
+  state_prices: StatePriceRow[];
   available_quantity: string;
   harvest_schedule: string;
   tier: ProductTier;
@@ -41,12 +48,16 @@ interface FormState {
 }
 
 function toForm(p: MarketplaceProduct | null): FormState {
+  const rows = getProductStatePrices(p ?? { state_prices: [] }).map((r) => ({
+    state: r.state,
+    price: String(r.price),
+  }));
   return {
     name: p?.name ?? "",
     category: p?.category ?? "",
     description: p?.description ?? "",
     unit: p?.unit ?? "kg",
-    proposed_price: p ? String(p.proposed_price ?? p.supplier_price ?? "") : "",
+    state_prices: rows.length ? rows : [{ state: "", price: "" }],
     available_quantity: p ? String(p.available_quantity ?? "") : "",
     harvest_schedule: p?.harvest_schedule ?? "",
     tier: p?.tier ?? "verified",
@@ -107,13 +118,30 @@ export default function ProductEditor({ stall, product, onClose }: ProductEditor
   const uploadedThisSession = useRef<string[]>([]);
 
   const isOrganicStall = stall.tier === "organic";
-  const priceNum = Number(form.proposed_price);
+  // Only rows with a state and a price above zero count.
+  const currentStatePrices = form.state_prices
+    .map((r) => ({ state: r.state.trim(), price: Number(r.price) }))
+    .filter((r) => r.state && Number.isFinite(r.price) && r.price > 0);
   const priceChanged =
-    !!product && form.proposed_price !== "" && priceNum !== Number(product.proposed_price ?? product.supplier_price ?? NaN);
+    !!product &&
+    JSON.stringify(getProductStatePrices(product).map((r) => [r.state, r.price]).sort()) !==
+      JSON.stringify(currentStatePrices.map((r) => [r.state, r.price]).sort());
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
     setErrors((e) => ({ ...e, [key]: undefined }));
+  };
+
+  const addStateRow = () =>
+    setForm((f) => ({ ...f, state_prices: [...f.state_prices, { state: "", price: "" }] }));
+  const removeStateRow = (index: number) =>
+    setForm((f) => ({ ...f, state_prices: f.state_prices.filter((_, i) => i !== index) }));
+  const updateStateRow = (index: number, patch: Partial<StatePriceRow>) => {
+    setForm((f) => ({
+      ...f,
+      state_prices: f.state_prices.map((r, i) => (i === index ? { ...r, ...patch } : r)),
+    }));
+    setErrors((e) => ({ ...e, state_prices: undefined }));
   };
 
   const addPhoto = useCallback((url: string) => {
@@ -127,7 +155,8 @@ export default function ProductEditor({ stall, product, onClose }: ProductEditor
     if (form.description.length > PRODUCT_DESCRIPTION_MAX)
       next.description = `Keep the description under ${PRODUCT_DESCRIPTION_MAX} characters.`;
     if (!form.unit.trim()) next.unit = "Say how you sell it, e.g. kg, bag or crate.";
-    if (!(priceNum > 0)) next.proposed_price = "Enter the amount you want per unit (more than ₦0).";
+    if (!currentStatePrices.length)
+      next.state_prices = "Add at least one state and a price above ₦0.";
     const qty = Number(form.available_quantity);
     if (form.available_quantity === "" || !(qty >= 0)) next.available_quantity = "Enter how many units you have (0 or more).";
     if (form.status === "active" && form.images.length === 0)
@@ -164,7 +193,10 @@ export default function ProductEditor({ stall, product, onClose }: ProductEditor
         description: form.description.trim() || null,
         tier: isOrganicStall ? form.tier : "verified",
         unit: form.unit.trim(),
-        proposed_price: priceNum,
+        // AgroHeal approves a single base price; state prices drive what buyers
+        // see and pay per state.
+        proposed_price: Math.min(...currentStatePrices.map((r) => r.price)),
+        state_prices: currentStatePrices,
         available_quantity: Number(form.available_quantity),
         harvest_schedule: form.harvest_schedule.trim() || null,
         images: form.images,
@@ -239,9 +271,9 @@ export default function ProductEditor({ stall, product, onClose }: ProductEditor
             <Label htmlFor="pf-harvest">When is it available?</Label>
             <Input
               id="pf-harvest"
+              type="date"
               value={form.harvest_schedule}
               onChange={(e) => set("harvest_schedule", e.target.value)}
-              placeholder="e.g. Weekly, or from March"
             />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
@@ -286,7 +318,7 @@ export default function ProductEditor({ stall, product, onClose }: ProductEditor
         title="Price and stock"
         hint="Tell us what you want to be paid. AgroHeal sets the selling price after agreeing it with you."
       >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="pf-unit">Sold per *</Label>
             <Input
@@ -296,18 +328,6 @@ export default function ProductEditor({ stall, product, onClose }: ProductEditor
               placeholder="kg, bag, crate"
             />
             <FieldError message={errors.unit} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pf-price">You want per {form.unit.trim() || "unit"} (₦) *</Label>
-            <Input
-              id="pf-price"
-              type="number"
-              min="0"
-              inputMode="decimal"
-              value={form.proposed_price}
-              onChange={(e) => set("proposed_price", e.target.value)}
-            />
-            <FieldError message={errors.proposed_price} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="pf-qty">How many {form.unit.trim() || "units"} do you have? *</Label>
@@ -323,6 +343,54 @@ export default function ProductEditor({ stall, product, onClose }: ProductEditor
           </div>
         </div>
 
+        <div className="space-y-2">
+          <Label>Your price per {form.unit.trim() || "unit"} by state *</Label>
+          <div className="space-y-2">
+            {form.state_prices.map((row, index) => (
+              <div key={index} className="flex items-center gap-2">
+                <select
+                  className={selectClass}
+                  value={row.state}
+                  onChange={(e) => updateStateRow(index, { state: e.target.value })}
+                  aria-label="State"
+                >
+                  <option value="">Select state…</option>
+                  {NIGERIA_STATES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+                <Input
+                  type="number"
+                  min="0"
+                  inputMode="decimal"
+                  className="max-w-[160px]"
+                  placeholder="₦ per unit"
+                  value={row.price}
+                  onChange={(e) => updateStateRow(index, { price: e.target.value })}
+                  aria-label="Price"
+                />
+                {form.state_prices.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => removeStateRow(index)}
+                    aria-label="Remove state"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={addStateRow}>
+            <Plus className="h-4 w-4" /> Add another state
+          </Button>
+          <FieldError message={errors.state_prices} />
+        </div>
+
         <div className="flex gap-2 rounded-xl bg-white p-3 text-xs text-gray-600 ring-1 ring-gray-200">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
           <div className="space-y-1">
@@ -336,7 +404,7 @@ export default function ProductEditor({ stall, product, onClose }: ProductEditor
             )}
             {priceChanged && (
               <p className="font-medium text-amber-700">
-                You changed the price. It will go back to AgroHeal for approval; the current approved
+                You changed a price. It will go back to AgroHeal for approval; the current approved
                 price stays in use until then.
               </p>
             )}

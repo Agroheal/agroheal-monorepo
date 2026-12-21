@@ -16,7 +16,7 @@ import {
   Tag,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
-import { useMarketplaceStore } from "@/store/useMarketplaceStore";
+import { useMarketplaceStore, cartLineKey } from "@/store/useMarketplaceStore";
 import { MarketplaceTierBadge } from "@/components/marketplace/MarketplaceTierBadge";
 import { MarketplaceEmptyState } from "@/components/marketplace/MarketplaceEmptyState";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ import { Input } from "@/components/ui/input";
 import { formatNaira } from "@shared/businessRules";
 import {
   MARKETPLACE_ESCROW_UPFRONT_PERCENT,
+  getProductStatePrices,
   isProductOnSale,
   type MarketplaceProduct,
   type MarketplaceStall,
@@ -50,6 +51,8 @@ export default function MarketplaceProductDetail() {
   const [loading, setLoading] = useState(true);
   const [activeImage, setActiveImage] = useState(0);
   const [qtyText, setQtyText] = useState("1");
+  /** State the buyer has chosen to buy from. */
+  const [selectedState, setSelectedState] = useState<string | null>(null);
   /** Quantity in the cart right after "Join the Order" (shows the confirmation). */
   const [justAdded, setJustAdded] = useState<number | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -69,6 +72,7 @@ export default function MarketplaceProductDetail() {
       setStall(null);
       setActiveImage(0);
       setQtyText("1");
+      setSelectedState(null);
       setJustAdded(null);
 
       const { data: productRow } = await supabase
@@ -107,9 +111,23 @@ export default function MarketplaceProductDetail() {
   }, [slug]);
 
   const gallery = product?.images?.length ? product.images : [];
+
+  // The states this product is sold in (falls back to the stall's state).
+  const stateRows = product
+    ? getProductStatePrices(product).length
+      ? getProductStatePrices(product)
+      : [{ state: stall?.state ?? "Available", price: product.price_per_unit }]
+    : [];
+  const activeState = selectedState ?? stateRows[0]?.state ?? "";
+  const activeRow = stateRows.find((r) => r.state === activeState) ?? stateRows[0];
+  const unitPrice = activeRow?.price ?? product?.price_per_unit ?? 0;
+
   const inStock = !!product && product.status === "active" && product.available_quantity > 0;
   const stock = product ? Math.floor(product.available_quantity) : 0;
-  const inCart = product ? (cart.find((c) => c.product.id === product.id)?.quantity ?? 0) : 0;
+  const inCart = product
+    ? cart.find((c) => cartLineKey(c.product.id, c.state) === cartLineKey(product.id, activeState))
+        ?.quantity ?? 0
+    : 0;
   // How many more this buyer can still add (stock minus what is already in the cart).
   const remaining = Math.max(stock - inCart, 0);
   const canAdd = inStock && remaining > 0;
@@ -124,7 +142,7 @@ export default function MarketplaceProductDetail() {
   const quantity = clampQty(Number.parseInt(qtyText, 10));
   const setQuantity = (n: number) => setQtyText(String(clampQty(n)));
 
-  const lineTotal = product ? quantity * product.price_per_unit : 0;
+  const lineTotal = product ? quantity * unitPrice : 0;
   const depositNow = (lineTotal * MARKETPLACE_ESCROW_UPFRONT_PERCENT) / 100;
 
   // Step 1: "Join the Order" opens the confirm popup with the summary.
@@ -138,12 +156,12 @@ export default function MarketplaceProductDetail() {
   // Step 2: buyer confirms -> add to cart and show the success step.
   const confirmAdd = () => {
     if (!product || confirmQty == null) return;
-    const nowInCart = addToCart(product, confirmQty);
+    const nowInCart = addToCart(product, confirmQty, activeState, unitPrice);
     setJustAdded(nowInCart);
     setQtyText("1");
   };
 
-  const confirmTotal = product && confirmQty ? confirmQty * product.price_per_unit : 0;
+  const confirmTotal = product && confirmQty ? confirmQty * unitPrice : 0;
   const confirmDeposit = (confirmTotal * MARKETPLACE_ESCROW_UPFRONT_PERCENT) / 100;
 
   if (loading) {
@@ -270,7 +288,7 @@ export default function MarketplaceProductDetail() {
               <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
                 <div className="min-w-0">
                   <p className="break-words text-2xl font-bold text-emerald-700 sm:text-3xl">
-                    {formatNaira(product.price_per_unit)}
+                    {formatNaira(unitPrice)}
                   </p>
                   <p className="text-xs text-gray-400">per {product.unit}</p>
                 </div>
@@ -281,6 +299,29 @@ export default function MarketplaceProductDetail() {
                 >
                   {inStock ? `${stock} ${product.unit} available` : "Out of stock"}
                 </span>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-4">
+                <span className="flex items-center gap-1.5 text-sm text-gray-600">
+                  <MapPin className="h-4 w-4 text-emerald-500" />
+                  State
+                </span>
+                {stateRows.length > 1 ? (
+                  <select
+                    value={activeState}
+                    onChange={(e) => setSelectedState(e.target.value)}
+                    aria-label="Choose state"
+                    className="h-9 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 outline-none focus:border-emerald-600"
+                  >
+                    {stateRows.map((r) => (
+                      <option key={r.state} value={r.state}>
+                        {r.state} — {formatNaira(r.price)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="text-sm font-medium text-gray-800">{activeState}</span>
+                )}
               </div>
 
               {product.harvest_schedule && (
@@ -353,7 +394,7 @@ export default function MarketplaceProductDetail() {
                   <dl className="space-y-1.5 rounded-xl bg-gray-50 p-3 text-sm">
                     <div className="flex justify-between gap-3">
                       <dt className="text-gray-600">
-                        Total ({quantity} × {formatNaira(product.price_per_unit)})
+                        Total ({quantity} × {formatNaira(unitPrice)})
                       </dt>
                       <dd className="font-semibold text-gray-900">{formatNaira(lineTotal)}</dd>
                     </div>
@@ -402,7 +443,8 @@ export default function MarketplaceProductDetail() {
                       <div className="min-w-0">
                         <p className="break-words font-medium text-gray-900">{product.name}</p>
                         <p className="text-sm text-gray-500">
-                          {confirmQty} {product.unit} × {formatNaira(product.price_per_unit)}
+                          {confirmQty} {product.unit} × {formatNaira(unitPrice)}
+                          {activeState ? ` · ${activeState}` : ""}
                         </p>
                         {stall && <p className="text-xs text-gray-400">From {stall.display_name}</p>}
                       </div>

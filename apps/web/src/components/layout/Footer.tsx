@@ -9,7 +9,8 @@ const footerLinks = {
     { name: "Affiliate Program", href: "/affiliate" },
     { name: "Quick Pay / Activate", href: "/pay", badge: "Fast" },
     { name: "Claim Paid Account", href: "/claim" },
-  ],
+    { name: "Become an NDC", soon: true },
+  ] as { name: string; href?: string; badge?: string; soon?: boolean }[],
   company: [
     { name: "About Us", href: "/about" },
     { name: "Careers", href: "/careers" },
@@ -80,21 +81,30 @@ export default function Footer() {
             <ul className="space-y-3">
               {footerLinks.platform.map((link) => (
                 <li key={link.name}>
-                  <Link
-                    to={link.href}
-                    className={`transition-colors text-sm font-sans flex items-center gap-2 ${
-                      "badge" in link
-                        ? "text-emerald-400 hover:text-[#d1ef75] font-medium"
-                        : "text-gray-400 hover:text-[#d1ef75] font-light"
-                    }`}
-                  >
-                    <span>{link.name}</span>
-                    {"badge" in link && Boolean((link as any).badge) && (
+                  {link.soon ? (
+                    <span className="flex cursor-default items-center gap-2 text-sm font-light text-gray-500 font-sans">
+                      <span>{link.name}</span>
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800/60 uppercase tracking-wider">
-                        {(link as any).badge}
+                        Soon
                       </span>
-                    )}
-                  </Link>
+                    </span>
+                  ) : (
+                    <Link
+                      to={link.href ?? "/"}
+                      className={`transition-colors text-sm font-sans flex items-center gap-2 ${
+                        link.badge
+                          ? "text-emerald-400 hover:text-[#d1ef75] font-medium"
+                          : "text-gray-400 hover:text-[#d1ef75] font-light"
+                      }`}
+                    >
+                      <span>{link.name}</span>
+                      {link.badge && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800/60 uppercase tracking-wider">
+                          {link.badge}
+                        </span>
+                      )}
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>

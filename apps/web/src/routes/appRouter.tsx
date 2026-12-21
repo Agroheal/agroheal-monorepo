@@ -48,6 +48,7 @@ import NotificationsPage from "@/page/website/dashboard/NotificationsPage";
 import MarketplaceBrowse from "@/page/website/marketplace/MarketplaceBrowse";
 import MarketplaceProductDetail from "@/page/website/marketplace/MarketplaceProductDetail";
 import MarketplaceStallDetail from "@/page/website/marketplace/MarketplaceStallDetail";
+import MarketplaceWishlist from "@/page/website/marketplace/MarketplaceWishlist";
 import BecomeProducer from "@/page/website/dashboard/marketplace/BecomeProducer";
 import MyStall from "@/page/website/dashboard/marketplace/MyStall";
 import MarketplaceCart from "@/page/website/dashboard/marketplace/MarketplaceCart";
@@ -134,7 +135,8 @@ export const appRouter = createBrowserRouter([
     element: <Layout />,
     errorElement: <Error />,
     children: [
-      { index: true, element: <Home /> },
+      { index: true, element: <MarketplaceBrowse /> },
+      { path: "home", element: <Home /> },
       { path: "about", element: <About /> },
       { path: "how-it-works", element: <HowItWorks /> },
       { path: "how-it-works/presentation", element: <PresentationGuide /> },
@@ -163,6 +165,7 @@ export const appRouter = createBrowserRouter([
       { path: "marketplace", element: <MarketplaceBrowse /> },
       { path: "marketplace/product/:slug", element: <MarketplaceProductDetail /> },
       { path: "marketplace/stall/:slug", element: <MarketplaceStallDetail /> },
+      { path: "marketplace/wishlist", element: <MarketplaceWishlist /> },
       // Anyone can open the cart; checkout asks them to sign in.
       {
         path: "marketplace/cart",
@@ -232,6 +235,7 @@ export const appRouter = createBrowserRouter([
           { path: "marketplace/become-producer", element: <BecomeProducer /> },
           { path: "marketplace/my-stall", element: <MyStall /> },
           { path: "marketplace/cart", element: <MarketplaceCart /> },
+          { path: "marketplace/wishlist", element: <MarketplaceWishlist variant="dashboard" /> },
           { path: "marketplace/checkout", element: <MarketplaceCheckout /> },
           { path: "marketplace/orders", element: <MarketplaceOrders /> },
           { path: "marketplace/ndc", element: <NdcConsole /> },

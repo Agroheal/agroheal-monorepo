@@ -816,7 +816,7 @@ export const apiClient = {
     // into one order per vendor. The buyer is auth.uid(); every price, total
     // and the deposit are computed server-side.
     createCheckout: async (params: {
-      items: Array<{ product_id: string; quantity: number }>;
+      items: Array<{ product_id: string; quantity: number; state?: string; ndc_id?: string }>;
       ndcId: string;
     }) => {
       const { data, error } = await supabase.rpc("marketplace_create_checkout", {

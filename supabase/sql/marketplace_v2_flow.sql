@@ -35,9 +35,15 @@ ALTER TABLE public.marketplace_products ADD COLUMN IF NOT EXISTS price_status   
 ALTER TABLE public.marketplace_products ADD COLUMN IF NOT EXISTS price_note     text;
 ALTER TABLE public.marketplace_products ADD COLUMN IF NOT EXISTS price_reviewed_at timestamptz;
 
+-- Products: per-state prices the producer sets. Each entry is { "state": "Lagos", "price": 1300 }.
+ALTER TABLE public.marketplace_products ADD COLUMN IF NOT EXISTS state_prices jsonb NOT NULL DEFAULT '[]'::jsonb;
+
 -- Order items: snapshot of what the supplier gets per unit.
 ALTER TABLE public.marketplace_order_items ADD COLUMN IF NOT EXISTS supplier_unit_price numeric NOT NULL DEFAULT 0;
 ALTER TABLE public.marketplace_order_items ADD COLUMN IF NOT EXISTS supplier_line_total numeric NOT NULL DEFAULT 0;
+
+-- Order items: the state the buyer bought from (each state has its own price).
+ALTER TABLE public.marketplace_order_items ADD COLUMN IF NOT EXISTS state text;
 
 -- Orders: group link, supplier/margin snapshot, NDC inspection, balance, forfeits.
 ALTER TABLE public.marketplace_orders ADD COLUMN IF NOT EXISTS group_id           uuid;
@@ -202,7 +208,8 @@ BEGIN
       NEW.price_note        := OLD.price_note;
       NEW.price_reviewed_at := OLD.price_reviewed_at;
       NEW.stall_id          := OLD.stall_id;
-      IF NEW.proposed_price IS DISTINCT FROM OLD.proposed_price THEN
+      IF NEW.proposed_price IS DISTINCT FROM OLD.proposed_price
+         OR NEW.state_prices IS DISTINCT FROM OLD.state_prices THEN
         NEW.price_status := 'pending';   -- new proposal goes back to admin
       ELSE
         NEW.price_status := OLD.price_status;
@@ -387,7 +394,7 @@ DROP FUNCTION IF EXISTS public.marketplace_refund_escrow(uuid, text);
 -- Create one checkout across any number of vendors. Items are grouped into one
 -- order per stall. Prices come from the DB; stock is reserved here.
 CREATE OR REPLACE FUNCTION public.marketplace_create_checkout(
-  p_items  jsonb,   -- [{"product_id": uuid, "quantity": number}, ...]
+  p_items  jsonb,   -- [{"product_id": uuid, "quantity": number, "state": text}, ...]
   p_ndc_id uuid
 )
 RETURNS jsonb
@@ -401,6 +408,10 @@ DECLARE
   v_group_no  text;
   v_item      jsonb;
   v_qty       numeric;
+  v_state     text;
+  v_state_price numeric;
+  v_unit_price  numeric;
+  v_item_ndc_id uuid;
   v_product   public.marketplace_products%ROWTYPE;
   v_stall     public.marketplace_stalls%ROWTYPE;
   v_order_id  uuid;
@@ -437,6 +448,27 @@ BEGIN
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'Quantity must be greater than zero';
     END IF;
+    v_state := NULLIF(trim(COALESCE(v_item->>'state', '')), '');
+
+    -- Each state has its own pickup centre. The buyer picks one per state.
+    v_item_ndc_id := NULL;
+    BEGIN
+      v_item_ndc_id := NULLIF(trim(COALESCE(v_item->>'ndc_id', '')), '')::uuid;
+    EXCEPTION WHEN others THEN
+      RAISE EXCEPTION 'Invalid pickup centre';
+    END;
+    IF v_item_ndc_id IS NULL THEN
+      v_item_ndc_id := p_ndc_id;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.ndc_centres WHERE id = v_item_ndc_id AND status = 'active') THEN
+      RAISE EXCEPTION 'Choose an active pickup centre';
+    END IF;
+    IF v_state IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.ndc_centres
+      WHERE id = v_item_ndc_id AND lower(state) = lower(v_state)
+    ) THEN
+      RAISE EXCEPTION 'The pickup centre must be in %', v_state;
+    END IF;
 
     SELECT * INTO v_product FROM public.marketplace_products
     WHERE id = (v_item->>'product_id')::uuid
@@ -447,6 +479,20 @@ BEGIN
     IF v_product.status <> 'active' OR v_product.supplier_price IS NULL OR v_product.price_per_unit <= 0 THEN
       RAISE EXCEPTION '% is not available', v_product.name;
     END IF;
+
+    -- Price for the state the buyer chose (falls back to the base price).
+    v_unit_price := v_product.price_per_unit;
+    IF v_state IS NOT NULL THEN
+      SELECT (e->>'price')::numeric INTO v_state_price
+      FROM jsonb_array_elements(v_product.state_prices) e
+      WHERE lower(e->>'state') = lower(v_state)
+      LIMIT 1;
+      v_unit_price := COALESCE(v_state_price, v_product.price_per_unit);
+    END IF;
+    IF v_unit_price IS NULL OR v_unit_price <= 0 THEN
+      RAISE EXCEPTION '% is not available', v_product.name;
+    END IF;
+
     IF v_product.available_quantity < v_qty THEN
       RAISE EXCEPTION 'Not enough stock for %', v_product.name;
     END IF;
@@ -466,7 +512,7 @@ BEGIN
       INSERT INTO public.marketplace_orders
         (buyer_id, stall_id, ndc_id, group_id, order_number, status, delivery_fee)
       VALUES
-        (v_buyer, v_stall.id, p_ndc_id, v_group_id,
+        (v_buyer, v_stall.id, v_item_ndc_id, v_group_id,
          'MKT-ORD-' || floor(extract(epoch FROM now()))::bigint || '-' || substr(md5(random()::text), 1, 6),
          'pending', 0)
       RETURNING id INTO v_order_id;
@@ -477,10 +523,10 @@ BEGIN
     WHERE id = v_product.id;
 
     INSERT INTO public.marketplace_order_items
-      (order_id, product_id, quantity, unit_price, line_total, supplier_unit_price, supplier_line_total)
+      (order_id, product_id, quantity, unit_price, line_total, supplier_unit_price, supplier_line_total, state)
     VALUES
-      (v_order_id, v_product.id, v_qty, v_product.price_per_unit, round(v_qty * v_product.price_per_unit, 2),
-       v_product.supplier_price, round(v_qty * v_product.supplier_price, 2));
+      (v_order_id, v_product.id, v_qty, v_unit_price, round(v_qty * v_unit_price, 2),
+       v_product.supplier_price, round(v_qty * v_product.supplier_price, 2), v_state);
   END LOOP;
 
   -- Totals per vendor order, then for the whole checkout

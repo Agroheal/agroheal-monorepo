@@ -107,6 +107,12 @@ export interface MarketplaceStall {
   updated_at: string;
 }
 
+/** A selling price the producer has set for one Nigerian state. */
+export interface ProductStatePrice {
+  state: string;
+  price: number;
+}
+
 export interface MarketplaceProduct {
   id: string;
   stall_id: string;
@@ -127,8 +133,19 @@ export interface MarketplaceProduct {
   supplier_price: number | null;
   price_status: PriceStatus;
   price_note: string | null;
+  /** Prices the producer set per state. Empty means a single base price. */
+  state_prices?: ProductStatePrice[] | null;
   created_at: string;
   updated_at: string;
+}
+
+/** The usable per-state prices on a product (a state and a price above ₦0). */
+export function getProductStatePrices(
+  p: Pick<MarketplaceProduct, "state_prices">,
+): ProductStatePrice[] {
+  return (p.state_prices ?? []).filter(
+    (row): row is ProductStatePrice => !!row && !!row.state && Number(row.price) > 0,
+  );
 }
 
 /**
@@ -157,6 +174,8 @@ export interface MarketplaceOrderItem {
   line_total: number;
   supplier_unit_price: number;
   supplier_line_total: number;
+  /** State the buyer bought from (each state has its own price). */
+  state: string | null;
 }
 
 export interface MarketplaceOrder {

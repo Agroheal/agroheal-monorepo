@@ -112,6 +112,7 @@ const getNavGroups = (isLegacy = false): NavGroup[] => [
     subItems: [
       { label: "Browse Marketplace", path: "/marketplace" },
       { label: "My Cart", path: "/dashboard/marketplace/cart" },
+      { label: "My Wishlist", path: "/dashboard/marketplace/wishlist" },
       { label: "My Orders", path: "/dashboard/marketplace/orders" },
       { label: "Become a Producer", path: "/dashboard/marketplace/become-producer" },
       { label: "My Stall", path: "/dashboard/marketplace/my-stall" },
@@ -230,6 +231,9 @@ const getPageTitle = (currentPath: string): string => {
   }
   if (currentPath === "/dashboard/marketplace/cart") {
     return "Marketplace · My Cart";
+  }
+  if (currentPath === "/dashboard/marketplace/wishlist") {
+    return "Marketplace · My Wishlist";
   }
   if (currentPath === "/dashboard/marketplace/orders") {
     return "Marketplace · My Orders";

@@ -1,93 +1,74 @@
-import { motion } from "framer-motion";
+import { useEffect, useMemo, useState } from "react";
 
 import { AgrohealImages } from "@/constant/Image";
-import { Leaf } from "lucide-react";
+import { useMarketplaceStore } from "@/store/useMarketplaceStore";
+
+const FALLBACK_IMAGES = [
+  AgrohealImages.Tomato,
+  AgrohealImages.Pepper,
+  AgrohealImages.Maize,
+  AgrohealImages.Cucumber,
+  AgrohealImages.WaterMelon,
+];
 
 const AuthSidebar = () => {
-  const fadeUp = (delay = 0) => ({
-    initial: { opacity: 0, y: 18 },
-    animate: { opacity: 1, y: 0 },
-    transition: {
-      duration: 0.5,
-      delay,
-      ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
-    },
-  });
+  const products = useMarketplaceStore((s) => s.products);
+  const fetchBrowse = useMarketplaceStore((s) => s.fetchBrowse);
+  const [current, setCurrent] = useState(0);
+
+  useEffect(() => {
+    void fetchBrowse();
+  }, [fetchBrowse]);
+
+  // Prefer real product images from the backend; fall back to bundled produce shots.
+  const images = useMemo(() => {
+    const fromProducts = products.flatMap((p) => p.images ?? []).filter(Boolean);
+    return fromProducts.length > 0 ? fromProducts.slice(0, 8) : FALLBACK_IMAGES;
+  }, [products]);
+
+  useEffect(() => {
+    setCurrent(0);
+  }, [images.length]);
+
+  useEffect(() => {
+    if (images.length <= 1) return;
+    const id = setInterval(() => {
+      setCurrent((c) => (c + 1) % images.length);
+    }, 3500);
+    return () => clearInterval(id);
+  }, [images.length]);
 
   return (
-    <div className="hidden lg:flex lg:w-[48%] xl:w-[50%] h-full max-h-screen relative bg-[#1a3c28] overflow-hidden flex-col justify-between p-8 xl:p-10">
-      {/* Texture layer */}
-      <div
-        className="absolute inset-0 opacity-[0.04]"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-        }}
-      />
-
-      {/* Organic blob shapes */}
-      <div className="absolute top-[-80px] right-[-80px] w-[400px] h-[400px] rounded-full bg-green-600/20 blur-3xl" />
-      <div className="absolute bottom-[-60px] left-[-60px] w-[300px] h-[300px] rounded-full bg-emerald-400/10 blur-3xl" />
-      <div className="absolute top-1/2 left-1/3 w-[200px] h-[200px] rounded-full bg-green-500/10 blur-2xl" />
-
-      {/* Logo */}
-      <motion.div
-        {...fadeUp(0.1)}
-        className="relative z-10 flex items-center gap-2.5"
-      >
-        <div className="w-8 h-8 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center">
-          <Leaf className="w-4 h-4 text-white" />
-        </div>
-        <span className="text-white font-semibold text-base tracking-tight">
-          Agroheal
-        </span>
-      </motion.div>
-
-      {/* Center content */}
-      <div className="relative z-10 flex-1 flex flex-col justify-center py-4 my-auto">
-        <motion.div
-          {...fadeUp(0.2)}
-          className="w-full flex justify-center items-center mb-4"
-        >
+    <div className="relative hidden h-screen w-full shrink-0 bg-white md:sticky md:top-0 md:flex md:items-center md:justify-center md:w-[38%] md:max-w-[460px] md:px-4 md:py-6 lg:w-[40%] xl:w-[42%] xl:max-w-[540px] xl:px-6 xl:py-8">
+      <div className="relative h-full max-h-[700px] w-full overflow-hidden rounded-3xl bg-emerald-950">
+        {images.map((src, index) => (
           <img
-            src={AgrohealImages?.authImage}
+            key={`${src}-${index}`}
+            src={src}
             alt=""
-            className="max-h-[160px] xl:max-h-[210px] w-auto object-contain"
+            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${
+              index === current ? "opacity-100" : "opacity-0"
+            }`}
           />
-        </motion.div>
+        ))}
 
-        <motion.h2
-          {...fadeUp(0.3)}
-          className="w-full text-center text-xl xl:text-3xl font-bold text-white leading-tight mb-3"
-          style={{ fontFamily: "'Georgia', serif" }}
-        >
-          Grow smarter,
-          <span className="text-emerald-400"> earn more.</span>
-        </motion.h2>
-
-        <motion.p
-          {...fadeUp(0.4)}
-          className="w-full text-green-200/80 text-center text-xs xl:text-sm leading-relaxed max-w-sm mx-auto"
-        >
-          Join thousands of Nigerian farmers managing their slots, tracking
-          payments, and growing their agricultural income with Agroheal.
-        </motion.p>
+        <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1.5">
+          {images.map((src, index) => (
+            <button
+              key={`${src}-dot-${index}`}
+              type="button"
+              onClick={() => setCurrent(index)}
+              aria-label={`Go to image ${index + 1}`}
+              className={`h-1.5 rounded-full transition-all ${
+                index === current ? "w-5 bg-white" : "w-1.5 bg-white/50 hover:bg-white/80"
+              }`}
+            />
+          ))}
+        </div>
       </div>
-
-      {/* Bottom quote */}
-      <motion.div
-        {...fadeUp(0.6)}
-        className="relative z-10 border-t border-white/10 pt-4"
-      >
-        <p className="text-green-200/60 text-xs italic leading-relaxed text-center">
-          Join agroheal learn to earn agribusiness platform, Learn, Practice and
-          Earn.
-        </p>
-      </motion.div>
     </div>
   );
 };
 
 export { AuthSidebar };
 export default AuthSidebar;
-
-

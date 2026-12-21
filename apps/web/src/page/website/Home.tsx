@@ -233,7 +233,7 @@ export default function Home() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.8, delay: 0.1 }}
-                className="text-3xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-tight text-center lg:text-left"
+                className="text-2xl md:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight text-center lg:text-left"
               >
                 Community Organic Food Production
               </motion.h1>
@@ -299,12 +299,12 @@ export default function Home() {
       </section>
 
       {/* 2. FLOATING ECOSYSTEM PILLARS RIBBON - RUMPUT OVERLAPPING LAYOUT */}
-      <section className="relative z-20 max-w-6xl mx-auto px-6 -mt-20 md:-mt-28 mb-16">
-        <div className="bg-gradient-to-r from-[#051c0e] to-[#072d17] border border-green-800/40 text-white rounded-3xl p-8 md:p-10 shadow-2xl backdrop-blur-md">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 md:gap-6 divide-y md:divide-y-0 md:divide-x divide-green-800/40">
+      <section className="relative z-20 max-w-5xl mx-auto px-6 -mt-14 md:-mt-20 mb-16">
+        <div className="bg-gradient-to-r from-[#051c0e] to-[#072d17] border border-green-800/40 text-white rounded-2xl p-6 md:p-7 shadow-2xl backdrop-blur-md">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 md:gap-5 divide-y md:divide-y-0 md:divide-x divide-green-800/40">
             {/* Column 1 */}
             <div className="flex gap-4 items-start md:px-4 pt-4 md:pt-0">
-              <BookOpen className="w-6 h-6 text-[#d1ef75] shrink-0 mt-1" />
+              <BookOpen className="w-5 h-5 text-[#d1ef75] shrink-0 mt-1" />
               <div>
                 <h4 className="font-bold text-sm tracking-wide text-white mb-1 uppercase">
                   Learn
@@ -318,7 +318,7 @@ export default function Home() {
 
             {/* Column 2 */}
             <div className="flex gap-4 items-start md:px-6 pt-6 md:pt-0">
-              <Sprout className="w-6 h-6 text-[#d1ef75] shrink-0 mt-1" />
+              <Sprout className="w-5 h-5 text-[#d1ef75] shrink-0 mt-1" />
               <div>
                 <h4 className="font-bold text-sm tracking-wide text-white mb-1 uppercase">
                   Access Land
@@ -332,7 +332,7 @@ export default function Home() {
 
             {/* Column 3 */}
             <div className="flex gap-4 items-start md:px-6 pt-6 md:pt-0">
-              <Award className="w-6 h-6 text-[#d1ef75] shrink-0 mt-1" />
+              <Award className="w-5 h-5 text-[#d1ef75] shrink-0 mt-1" />
               <div>
                 <h4 className="font-bold text-sm tracking-wide text-white mb-1 uppercase">
                   Process & Brand
@@ -346,7 +346,7 @@ export default function Home() {
 
             {/* Column 4 */}
             <div className="flex gap-4 items-start md:px-6 pt-6 md:pt-0">
-              <Globe className="w-6 h-6 text-[#d1ef75] shrink-0 mt-1" />
+              <Globe className="w-5 h-5 text-[#d1ef75] shrink-0 mt-1" />
               <div>
                 <h4 className="font-bold text-sm tracking-wide text-white mb-1 uppercase">
                   Sell & Prosper

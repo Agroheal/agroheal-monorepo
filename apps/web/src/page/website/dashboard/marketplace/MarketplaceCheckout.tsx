@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Lock, MapPin, ShieldCheck, ShoppingCart } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import {
   getCartTotal,
   groupCartByStall,
   useMarketplaceStore,
+  cartLineKey,
 } from "@/store/useMarketplaceStore";
 import { formatNaira } from "@shared/businessRules";
 import {
@@ -33,7 +34,8 @@ export default function MarketplaceCheckout() {
   const { profile, session } = useAuth();
   const { cart, stalls, ndcCentres, browseLoaded, fetchBrowse, clearCart } = useMarketplaceStore();
 
-  const [ndcId, setNdcId] = useState("");
+  /** The pickup centre the buyer chose for each state in the cart. */
+  const [ndcByState, setNdcByState] = useState<Record<string, string>>({});
   const [processing, setProcessing] = useState(false);
   /** Shown on the page (not only as a pop-up message) so it is never missed. */
   const [payError, setPayError] = useState<string | null>(null);
@@ -48,7 +50,17 @@ export default function MarketplaceCheckout() {
   const deposit = (total * MARKETPLACE_ESCROW_UPFRONT_PERCENT) / 100;
   const groups = groupCartByStall(cart);
   const stallName = (id: string) => stalls.find((s) => s.id === id)?.display_name ?? "Vendor";
-  const selectedNdc = ndcCentres.find((c) => c.id === ndcId);
+
+  // One pickup centre per state: the products in this cart come from these states.
+  const stateKeys = useMemo(
+    () => Array.from(new Set(cart.map((c) => c.state || ""))),
+    [cart],
+  );
+  /** Centres the buyer can choose from for a state (all centres when the row has no state). */
+  const ndcsForState = (state: string) =>
+    state ? ndcCentres.filter((c) => c.state === state) : ndcCentres;
+  const chosenNdcId = (state: string) => ndcByState[state] ?? "";
+  const allNdcChosen = stateKeys.length > 0 && stateKeys.every((s) => chosenNdcId(s));
 
   const handlePay = async () => {
     setPayError(null);
@@ -56,18 +68,24 @@ export default function MarketplaceCheckout() {
       setPayError("Please sign in to place an order.");
       return;
     }
-    if (!ndcId) {
-      // The button is disabled without a centre; this is a safety net.
+    if (!allNdcChosen) {
+      // The button is disabled without every centre; this is a safety net.
       setNdcMissing(true);
-      document.getElementById("ndc")?.focus();
+      document.getElementById("ndc-0")?.focus();
       return;
     }
 
     setProcessing(true);
     try {
       const res = await apiClient.marketplace.createCheckout({
-        items: cart.map((c) => ({ product_id: c.product.id, quantity: c.quantity })),
-        ndcId,
+        items: cart.map((c) => ({
+          product_id: c.product.id,
+          quantity: c.quantity,
+          state: c.state,
+          ndc_id: chosenNdcId(c.state || ""),
+        })),
+        // Group-level centre: the first chosen one (kept for the checkout group record).
+        ndcId: chosenNdcId(stateKeys[0]),
       });
       if (!res.success || !res.group_id) {
         throw new Error(res.message || "Could not create your order.");
@@ -103,12 +121,17 @@ export default function MarketplaceCheckout() {
         throw new Error(verify.message || "We could not confirm your payment.");
       }
 
+      const ndcNames = stateKeys
+        .map((s) => ndcCentres.find((c) => c.id === chosenNdcId(s))?.name)
+        .filter((n): n is string => !!n);
+      const ndcLabel = ndcNames.length ? ndcNames.join(", ") : "your pickup centre";
+
       showToast({
         title: "Order placed",
         description:
           groups.length > 1
-            ? `Deposit received. Your ${groups.length} vendors will now deliver to ${selectedNdc?.name ?? "the NDC"}.`
-            : `Deposit received. The vendor will now deliver to ${selectedNdc?.name ?? "the NDC"}.`,
+            ? `Deposit received. Your ${groups.length} vendors will now deliver to ${ndcLabel}.`
+            : `Deposit received. The vendor will now deliver to ${ndcLabel}.`,
         variant: "success",
       });
       clearCart();
@@ -163,58 +186,69 @@ export default function MarketplaceCheckout() {
             <CardHeader>
               <CardTitle className="text-base">Pickup centre (NDC)</CardTitle>
               <CardDescription>
-                Vendors deliver here. The NDC checks quantity and quality before you pay the balance, and you collect from here.
+                {stateKeys.length > 1
+                  ? `You are ordering from ${stateKeys.length} states. Choose a pickup centre in each state — vendors deliver there and you collect from there.`
+                  : "Vendors deliver here. The NDC checks quantity and quality before you pay the balance, and you collect from here."}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="ndc">
-                  NDC centre <span className="text-red-600">*</span>
-                </Label>
-                <select
-                  id="ndc"
-                  className={`${selectClass} ${ndcMissing && !ndcId ? "border-red-500 ring-1 ring-red-500" : ""}`}
-                  value={ndcId}
-                  disabled={!browseLoaded || ndcCentres.length === 0}
-                  onChange={(e) => {
-                    setNdcId(e.target.value);
-                    setNdcMissing(false);
-                    setPayError(null);
-                  }}
-                  aria-invalid={ndcMissing && !ndcId}
-                >
-                  <option value="">
-                    {!browseLoaded
-                      ? "Loading centres…"
-                      : ndcCentres.length === 0
-                        ? "No pickup centres available yet"
-                        : "Choose a centre…"}
-                  </option>
-                  {ndcCentres.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.lga ? `, ${c.lga}` : ""}
-                      {c.state ? ` — ${c.state}` : ""}
-                    </option>
-                  ))}
-                </select>
-                {ndcMissing && !ndcId && (
-                  <p className="text-xs font-medium text-red-600">
-                    Choose the pickup centre where you will collect your goods.
-                  </p>
-                )}
-                {browseLoaded && ndcCentres.length === 0 && (
-                  <p className="text-xs text-amber-700">
-                    There are no pickup centres open yet, so orders can't be placed. Please check back soon.
-                  </p>
-                )}
-              </div>
-              {selectedNdc?.address && (
-                <p className="flex items-center gap-1.5 text-xs text-gray-500">
-                  <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-                  {selectedNdc.address}
-                </p>
-              )}
+            <CardContent className="space-y-4">
+              {stateKeys.map((stateKey, index) => {
+                const options = ndcsForState(stateKey);
+                const value = chosenNdcId(stateKey);
+                const selected = ndcCentres.find((c) => c.id === value);
+                return (
+                  <div key={stateKey || "__all"} className="space-y-1.5">
+                    <Label htmlFor={`ndc-${index}`} className="flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 text-emerald-600" />
+                      {stateKey || "Any state"}
+                      <span className="text-red-600">*</span>
+                    </Label>
+                    <select
+                      id={`ndc-${index}`}
+                      className={`${selectClass} ${ndcMissing && !value ? "border-red-500 ring-1 ring-red-500" : ""}`}
+                      value={value}
+                      disabled={!browseLoaded || options.length === 0}
+                      onChange={(e) => {
+                        setNdcByState((m) => ({ ...m, [stateKey]: e.target.value }));
+                        setNdcMissing(false);
+                        setPayError(null);
+                      }}
+                      aria-invalid={ndcMissing && !value}
+                    >
+                      <option value="">
+                        {!browseLoaded
+                          ? "Loading centres…"
+                          : options.length === 0
+                            ? "No pickup centres in this state yet"
+                            : "Choose a centre…"}
+                      </option>
+                      {options.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                          {c.lga ? `, ${c.lga}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                    {selected?.address && (
+                      <p className="flex items-center gap-1.5 text-xs text-gray-500">
+                        <MapPin className="h-3.5 w-3.5 text-emerald-600" />
+                        {selected.address}
+                      </p>
+                    )}
+                    {ndcMissing && !value && (
+                      <p className="text-xs font-medium text-red-600">
+                        Choose the pickup centre where you will collect.
+                      </p>
+                    )}
+                    {browseLoaded && options.length === 0 && (
+                      <p className="text-xs text-amber-700">
+                        No pickup centre is open in {stateKey || "this state"} yet, so products from here
+                        can't be ordered right now.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </CardContent>
           </Card>
 
@@ -235,15 +269,24 @@ export default function MarketplaceCheckout() {
                     <span className="text-xs text-gray-500">{formatNaira(g.subtotal)}</span>
                   </div>
                   {g.items.map((item) => (
-                    <div key={item.product.id} className="flex items-center justify-between gap-4 text-sm">
+                    <div
+                      key={cartLineKey(item.product.id, item.state)}
+                      className="flex items-center justify-between gap-4 text-sm"
+                    >
                       <div className="min-w-0">
                         <p className="truncate font-medium text-gray-900">{item.product.name}</p>
-                        <p className="text-xs text-gray-500">
-                          {item.quantity} {item.product.unit} × {formatNaira(item.product.price_per_unit)}
+                        <p className="flex items-center gap-1 text-xs text-gray-500">
+                          {item.quantity} {item.product.unit} × {formatNaira(item.unitPrice)}
+                          {item.state ? (
+                            <span className="inline-flex items-center gap-0.5">
+                              <MapPin className="h-3 w-3 text-emerald-600" />
+                              {item.state}
+                            </span>
+                          ) : null}
                         </p>
                       </div>
                       <span className="font-semibold text-gray-900">
-                        {formatNaira(item.product.price_per_unit * item.quantity)}
+                        {formatNaira(item.unitPrice * item.quantity)}
                       </span>
                     </div>
                   ))}
@@ -279,19 +322,21 @@ export default function MarketplaceCheckout() {
 
               <Button
                 className="w-full bg-emerald-600 hover:bg-emerald-700"
-                disabled={processing || !ndcId}
+                disabled={processing || !allNdcChosen}
                 onClick={handlePay}
               >
                 <Lock className="h-4 w-4" />
                 {processing
                   ? "Processing..."
-                  : !ndcId
+                  : !allNdcChosen
                     ? "Choose a pickup centre first"
                     : `Pay deposit ${formatNaira(deposit)}`}
               </Button>
-              {!ndcId && !processing && (
+              {!allNdcChosen && !processing && (
                 <p className="text-center text-xs text-gray-500">
-                  Pick your NDC centre on the left to continue.
+                  {stateKeys.length > 1
+                    ? "Pick a pickup centre for each state on the left to continue."
+                    : "Pick your NDC centre on the left to continue."}
                 </p>
               )}
               {payError && (
