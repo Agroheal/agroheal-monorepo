@@ -21,6 +21,7 @@ import {
   Users,
   PlusCircle,
   ArrowLeft,
+  Lock,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { Toaster } from "react-hot-toast";
@@ -41,6 +42,13 @@ interface SubNavItem {
   label: string;
   path: string;
 }
+
+// Producer pages that require an active Green Card membership. Locked until
+// the member pays for the membership/registration.
+const MEMBERSHIP_LOCKED_PATHS = new Set<string>([
+  "/dashboard/marketplace/become-producer",
+  "/dashboard/marketplace/my-stall",
+]);
 
 interface NavGroup {
   id: string;
@@ -333,6 +341,7 @@ const SidebarContent = ({
   onToggleCollapse,
   isLegacy = false,
   hiddenPaths,
+  lockedPaths,
 }: {
   normalizedPath: string;
   onLogout: () => void;
@@ -344,6 +353,7 @@ const SidebarContent = ({
   onToggleCollapse?: () => void;
   isLegacy?: boolean;
   hiddenPaths?: Set<string>;
+  lockedPaths?: Set<string>;
 }) => {
   const isLegacyRoute = normalizedPath.startsWith("/legacy");
   const navGroups = useMemo(() => {
@@ -608,7 +618,12 @@ const SidebarContent = ({
                           <CornerDownRight
                             className={`w-3 h-3 shrink-0 ${isSubActive ? "text-emerald-800" : "text-emerald-400/60"}`}
                           />
-                          <span className="truncate block">{sub.label}</span>
+                          <span className="flex-1 truncate block">{sub.label}</span>
+                          {lockedPaths?.has(sub.path) && (
+                            <Lock
+                              className={`w-3 h-3 shrink-0 ${isSubActive ? "text-emerald-800/70" : "text-amber-400/80"}`}
+                            />
+                          )}
                         </NavLink>
                       );
                     })}
@@ -696,7 +711,7 @@ const DashboardLayout = () => {
   const navigate = useNavigate();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
-  const { session, profile } = useAuth();
+  const { session, profile, hasGreenCard, isAdmin, isSuperAdmin, isCoordinator } = useAuth();
 
   const normalizedPath = normalizePath(pathname);
 
@@ -744,6 +759,16 @@ const DashboardLayout = () => {
     if (!mktRoles.isNdcOperator) hidden.add("/dashboard/marketplace/ndc");
     return hidden;
   }, [mktRoles]);
+
+  // Producer pages stay locked (with a lock badge) until the member has paid
+  // for an active Green Card membership.
+  const membershipLockedPaths = useMemo(
+    () =>
+      hasGreenCard || isAdmin || isSuperAdmin || isCoordinator
+        ? undefined
+        : MEMBERSHIP_LOCKED_PATHS,
+    [hasGreenCard, isAdmin, isSuperAdmin, isCoordinator],
+  );
 
   useEffect(() => {
     if (pathname !== normalizedPath) {
@@ -868,6 +893,7 @@ const DashboardLayout = () => {
           onToggleCollapse={toggleDesktopSidebar}
           isLegacy={isLegacy}
           hiddenPaths={hiddenNavPaths}
+          lockedPaths={membershipLockedPaths}
         />
       </aside>
 
@@ -911,6 +937,7 @@ const DashboardLayout = () => {
                 avatarUrl={profile?.avatar_url}
                 isLegacy={isLegacy}
                 hiddenPaths={hiddenNavPaths}
+                lockedPaths={membershipLockedPaths}
               />
             </motion.aside>
           </>
