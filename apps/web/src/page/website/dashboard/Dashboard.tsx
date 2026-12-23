@@ -819,6 +819,70 @@ const Dashboard = () => {
     },
   ];
 
+  const matrixTeamSize = matrixLevels
+    ? [
+        matrixLevels.level1,
+        matrixLevels.level2,
+        matrixLevels.level3,
+        matrixLevels.level4,
+        matrixLevels.level5,
+        matrixLevels.level6,
+        matrixLevels.level7,
+      ].reduce((sum, level) => sum + (level?.length || 0), 0)
+    : 0;
+
+  // Key figures surfaced at a glance so a member sees their status without hunting.
+  const overviewStats = [
+    {
+      id: "slots",
+      label: "Farm Slots",
+      value: String(totalSlotsPurchased),
+      hint: totalSlotsPurchased > 0 ? "Active production units" : "No slots yet",
+      path: totalSlotsPurchased > 0 ? "/dashboard/farm-operations/my-slots" : "/dashboard/farm-operations/buy-slots",
+      icon: Sprout,
+      iconBg: "bg-emerald-100 text-emerald-700",
+    },
+    {
+      id: "team",
+      label: "Team Members",
+      value: String(matrixTeamSize),
+      hint: "In your 5x7 matrix",
+      path: "/dashboard/my-network",
+      icon: Users,
+      iconBg: "bg-emerald-100 text-emerald-700",
+    },
+    {
+      id: "directs",
+      label: "Direct Enrollees",
+      value: String(profile?.total_referrals ?? 0),
+      hint: `${qualifiedDirectsCount} qualified`,
+      path: "/dashboard/my-network",
+      icon: GitBranch,
+      iconBg: "bg-emerald-100 text-emerald-700",
+    },
+    {
+      id: "membership",
+      label: "Membership",
+      value: isCardHolder ? "Active" : "Inactive",
+      hint: profile?.member_id
+        ? formatAgcId(profile.member_id as string)
+        : isCardHolder
+          ? "ID issuing"
+          : "Activate Green Card",
+      path: isCardHolder ? "/dashboard/profile/green-card" : "/dashboard/checkout?bundle=starter",
+      icon: IdCard,
+      iconBg: isCardHolder ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700",
+    },
+  ];
+
+  // Quick Access grouped into short, plainly-labelled sections for easy scanning.
+  const TILE_GROUPS = [
+    { id: "membership", label: "Membership & Wallet", ids: ["quick-checkout", "green-card", "earnings"] },
+    { id: "farms", label: "Farms & Production", ids: ["my-slots", "buy-slots"] },
+    { id: "team", label: "Team & Learning", ids: ["network", "academy"] },
+    { id: "account", label: "Account & Support", ids: ["profile", "support", "legacy-portal"] },
+  ];
+
   return (
     <div className="min-h-screen bg-gray-50">
       <Toaster />
@@ -881,6 +945,26 @@ const Dashboard = () => {
       </div>
 
       <div className="px-4 md:px-8 -mt-8 pb-12 max-w-[96%] mx-auto">
+        {/* ── OVERVIEW: KEY FIGURES AT A GLANCE ── */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+          {overviewStats.map((stat) => (
+            <Link
+              key={stat.id}
+              to={stat.path}
+              className="group rounded-2xl border border-gray-200/80 bg-white p-4 shadow-sm hover:border-emerald-600 hover:shadow-md transition-all"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-gray-500">{stat.label}</span>
+                <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${stat.iconBg}`}>
+                  <stat.icon className="h-4 w-4" />
+                </span>
+              </div>
+              <p className="mt-2 text-2xl font-extrabold tracking-tight text-gray-900">{stat.value}</p>
+              <p className="mt-0.5 line-clamp-1 text-[11px] text-gray-400">{stat.hint}</p>
+            </Link>
+          ))}
+        </div>
+
         {/* ── HANDOVER: BANNER (BEFORE MILESTONE 2) vs GREEN CARD FIRST 5™ & POINTS SIDE-BY-SIDE (AFTER MILESTONE 2) ── */}
         {!profile?.has_purchased_starter_pack ? (
           <>
@@ -918,127 +1002,84 @@ const Dashboard = () => {
           onOpenShareModal={() => setShowShareModal(true)}
         />
 
-        {/* ── PLATFORM MODULES & QUICK ACCESS (8-MODULE GRID) ── */}
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-3.5 px-1">
-            <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
-              <span>Platform Quick Access</span>
-              <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                {menuTiles.length} Modules
-              </span>
-            </h2>
-            <span className="text-xs text-gray-500 hidden sm:inline font-medium">
-              Tap any tile to navigate directly
-            </span>
-          </div>
+        {/* ── QUICK ACCESS (GROUPED FOR EASY NAVIGATION) ── */}
+        <div className="space-y-6 mb-6">
+          {TILE_GROUPS.map((group) => {
+            const tiles = group.ids
+              .map((id) => menuTiles.find((t) => t.id === id))
+              .filter((t): t is (typeof menuTiles)[number] => Boolean(t));
+            if (tiles.length === 0) return null;
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-            {menuTiles.map((tile, index) => (
-              <motion.div
-                key={tile.id}
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, delay: index * 0.04 }}
-              >
-                {tile.id === "quick-checkout" ? (
-                  <Link
-                    to={tile.path}
-                    className="group relative bg-gradient-to-br from-[#062c14] via-[#093d1c] to-[#041a0c] text-white rounded-2xl p-4 sm:p-5 border-2 border-emerald-400 shadow-xl shadow-emerald-950/30 hover:border-amber-400 hover:shadow-2xl hover:scale-[1.02] transition-all duration-200 flex flex-col justify-between h-full overflow-hidden"
-                  >
-                    {/* Ambient corner glow */}
-                    <div className="absolute -top-12 -right-12 w-32 h-32 bg-emerald-400/20 rounded-full blur-2xl pointer-events-none group-hover:bg-amber-400/20 transition-all duration-300" />
-
-                    <div className="relative z-10">
-                      <div className="flex items-start justify-between gap-2 mb-3">
-                        <div className="w-10 h-10 rounded-xl bg-amber-400 text-emerald-950 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform font-bold">
-                          <tile.icon className="w-5 h-5 text-emerald-950 stroke-[2.5]" />
-                        </div>
-                        <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full border truncate max-w-[130px] bg-amber-400 text-emerald-950 border-amber-300 shadow-xs uppercase tracking-wider">
-                          {tile.badge}
-                        </span>
-                      </div>
-
-                      <div className="mb-2">
-                        <p className="text-xs text-amber-300 font-extrabold mb-0.5 tracking-wider uppercase">
-                          {tile.title}
-                        </p>
-                        <p className="text-base sm:text-lg lg:text-xl font-black text-white group-hover:text-amber-200 transition-colors tracking-tight">
-                          {tile.metricValue}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="relative z-10 pt-2.5 border-t border-emerald-700/60 flex items-center justify-between text-[11px] text-emerald-100 mt-2">
-                      <span className="line-clamp-1 font-medium">{tile.subtitle}</span>
-                      <span className="inline-flex items-center gap-1 font-bold text-amber-300 group-hover:text-white shrink-0 ml-1.5 transition-colors">
-                        {(tile as any).actionLabel || "Action"} <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                      </span>
-                    </div>
-                  </Link>
-                ) : (
-                  <Link
-                    to={tile.path}
-                    onClick={
-                      tile.id === "legacy-portal"
-                        ? (e) => {
-                            e.preventDefault();
-                            window.location.href = tile.path;
-                          }
-                        : undefined
-                    }
-                    className="group relative bg-white rounded-2xl p-4 sm:p-5 border border-gray-200/80 hover:border-emerald-600 hover:shadow-md transition-all duration-200 flex flex-col justify-between h-full overflow-hidden"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2 mb-3">
-                        <div className={`w-10 h-10 rounded-xl ${tile.iconBg} flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform`}>
-                          <tile.icon className="w-5 h-5" />
-                        </div>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border truncate max-w-[120px] ${tile.badgeColor}`}>
-                          {tile.badge}
-                        </span>
-                      </div>
-
-                      <div className="mb-2">
-                        <p className="text-xs text-gray-500 font-semibold mb-0.5">
-                          {tile.title}
-                        </p>
-                        <p className="text-base sm:text-lg lg:text-xl font-extrabold text-gray-900 group-hover:text-emerald-800 transition-colors tracking-tight">
-                          {tile.metricValue}
-                        </p>
-                      </div>
-                    </div>
-
-                    {tile.id === "network" ? (
-                      <div className="pt-2 border-t border-gray-100 flex flex-col gap-1 mt-2">
-                        <div className="flex items-center justify-between text-[11px] text-gray-500">
-                          <span className="line-clamp-1">{tile.subtitle}</span>
-                          <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition-all shrink-0 ml-1" />
-                        </div>
-                        <div
-                          role="button"
-                          tabIndex={0}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            navigate("/dashboard/compound-referrals");
-                          }}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 hover:text-emerald-700 hover:underline cursor-pointer pt-0.5"
+            return (
+              <div key={group.id}>
+                <h2 className="mb-3 px-1 text-sm font-bold text-gray-900">{group.label}</h2>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                  {tiles.map((tile, index) => (
+                    <motion.div
+                      key={tile.id}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.3, delay: index * 0.03 }}
+                    >
+                      {tile.id === "quick-checkout" ? (
+                        <Link
+                          to={tile.path}
+                          className="group flex h-full flex-col justify-between rounded-2xl border-2 border-emerald-400 bg-gradient-to-br from-[#062c14] via-[#093d1c] to-[#041a0c] p-4 text-white shadow-lg shadow-emerald-950/25 hover:border-amber-400 hover:shadow-xl transition-all duration-200"
                         >
-                          <GitBranch className="w-3 h-3 text-emerald-600" />
-                          <span>View Full Tree Organogram →</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500 mt-2">
-                        <span className="line-clamp-1">{tile.subtitle}</span>
-                        <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition-all shrink-0 ml-1" />
-                      </div>
-                    )}
-                  </Link>
-                )}
-              </motion.div>
-            ))}
-          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-emerald-950">
+                              <tile.icon className="h-5 w-5" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                                {tile.title}
+                              </p>
+                              <p className="truncate text-sm font-extrabold text-white">
+                                {tile.metricValue}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-emerald-700/60 pt-2 text-[11px] text-emerald-100">
+                            <span className="line-clamp-1">{(tile as any).actionLabel || "Continue"}</span>
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                          </div>
+                        </Link>
+                      ) : (
+                        <Link
+                          to={tile.path}
+                          onClick={
+                            tile.id === "legacy-portal"
+                              ? (e) => {
+                                  e.preventDefault();
+                                  window.location.href = tile.path;
+                                }
+                              : undefined
+                          }
+                          className="group flex h-full flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 hover:border-emerald-600 hover:shadow-md transition-all duration-200"
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tile.iconBg}`}>
+                              <tile.icon className="h-5 w-5" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-semibold text-gray-500">{tile.title}</p>
+                              <p className="truncate text-sm font-extrabold text-gray-900 group-hover:text-emerald-800">
+                                {tile.metricValue}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-100 pt-2">
+                            <span className="line-clamp-1 text-[11px] text-gray-400">{tile.subtitle}</span>
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-gray-400 group-hover:text-emerald-700" />
+                          </div>
+                        </Link>
+                      )}
+                    </motion.div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
 
 
