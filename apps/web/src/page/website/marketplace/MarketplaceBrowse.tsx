@@ -127,7 +127,7 @@ export default function MarketplaceBrowse() {
             <p className="mb-3 text-sm text-gray-500">
               {filtered.length} {filtered.length === 1 ? "listing" : "listings"}
             </p>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
               {filtered.map((product, index) => {
                 const position = index + 1;
                 const showBanner = position % BANNER_EVERY === 0;
