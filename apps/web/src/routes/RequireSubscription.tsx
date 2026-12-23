@@ -9,8 +9,17 @@ import { isGreenCardHolder } from "@shared/businessRules";
  * ProtectedRoute's session check. Wrap this around the /dashboard route's
  * children so every page under it (courses, checkout, farm tools, etc.)
  * requires a paid, unexpired plan — not just a logged-in session.
+ *
+ * By default unpaid members are sent to checkout. Pass `lockedView` to render
+ * a custom locked screen in place of the redirect instead.
  */
-const RequireSubscription = ({ children }: { children: React.ReactNode }) => {
+const RequireSubscription = ({
+  children,
+  lockedView,
+}: {
+  children: React.ReactNode;
+  lockedView?: React.ReactNode;
+}) => {
   const [loading, setLoading] = useState(true);
   const [hasActiveSubscription, setHasActiveSubscription] = useState(false);
 
@@ -62,7 +71,7 @@ const RequireSubscription = ({ children }: { children: React.ReactNode }) => {
   }
 
   if (!hasActiveSubscription) {
-    return <Navigate to="/dashboard/checkout?bundle=starter" replace />;
+    return lockedView ? <>{lockedView}</> : <Navigate to="/dashboard/checkout?bundle=starter" replace />;
   }
 
   return <>{children}</>;

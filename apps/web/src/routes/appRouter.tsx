@@ -55,6 +55,7 @@ import MarketplaceCart from "@/page/website/dashboard/marketplace/MarketplaceCar
 import MarketplaceCheckout from "@/page/website/dashboard/marketplace/MarketplaceCheckout";
 import MarketplaceOrders from "@/page/website/dashboard/marketplace/MarketplaceOrders";
 import NdcConsole from "@/page/website/dashboard/marketplace/NdcConsole";
+import { MembershipLockedView } from "@/components/marketplace/MembershipLockedView";
 
 import CoursesBridge from "@/page/website/CoursesBridge";
 import FarmSlotsBridge from "@/page/website/FarmSlotsBridge";
@@ -232,8 +233,16 @@ export const appRouter = createBrowserRouter([
 
           // Green Card Marketplace (member operations)
           { path: "marketplace", element: <Navigate to="/marketplace" replace /> },
-          { path: "marketplace/become-producer", element: <BecomeProducer /> },
-          { path: "marketplace/my-stall", element: <MyStall /> },
+          { path: "marketplace/become-producer", element: (
+            <RequireSubscription lockedView={<MembershipLockedView />}>
+              <BecomeProducer />
+            </RequireSubscription>
+          ) },
+          { path: "marketplace/my-stall", element: (
+            <RequireSubscription lockedView={<MembershipLockedView />}>
+              <MyStall />
+            </RequireSubscription>
+          ) },
           { path: "marketplace/cart", element: <MarketplaceCart /> },
           { path: "marketplace/wishlist", element: <MarketplaceWishlist variant="dashboard" /> },
           { path: "marketplace/checkout", element: <MarketplaceCheckout /> },
