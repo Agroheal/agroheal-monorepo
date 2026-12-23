@@ -59,8 +59,11 @@ export function MarketplaceProductCard({ product }: { product: MarketplaceProduc
                 <MapPin className="h-8 w-8" />
               </div>
             )}
-            <div className="absolute left-2 top-2">
-              <MarketplaceTierBadge tier={product.tier} />
+            <div className="absolute left-2 right-2 top-2 pr-9">
+              <MarketplaceTierBadge
+                tier={product.tier}
+                className="gap-0.5 px-2 text-[10px] sm:gap-1 sm:px-2.5 sm:text-xs"
+              />
             </div>
           </div>
         </Link>
@@ -80,7 +83,7 @@ export function MarketplaceProductCard({ product }: { product: MarketplaceProduc
         </button>
       </div>
 
-      <div className="flex flex-1 flex-col p-3.5">
+      <div className="flex flex-1 flex-col p-3 sm:p-3.5">
         <Link to={`/marketplace/product/${product.slug}`}>
           <h3 className="line-clamp-2 text-sm font-semibold text-gray-900 transition-colors hover:text-emerald-700">
             {product.name}
@@ -93,7 +96,7 @@ export function MarketplaceProductCard({ product }: { product: MarketplaceProduc
         )}
 
         <div className="mt-auto pt-3">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
             <div className="min-w-0">
               <p className="flex items-center gap-1 text-[11px] font-medium text-gray-500">
                 <MapPin className="h-3 w-3 shrink-0 text-emerald-600" />
@@ -104,7 +107,7 @@ export function MarketplaceProductCard({ product }: { product: MarketplaceProduc
                 <span className="ml-1 text-[11px] font-normal text-gray-400">/ {product.unit}</span>
               </p>
             </div>
-            <span className={cn("shrink-0 text-[11px]", inStock ? "text-gray-500" : "text-red-500")}>
+            <span className={cn("text-[11px] sm:shrink-0", inStock ? "text-gray-500" : "text-red-500")}>
               {inStock ? `${stock} ${product.unit} available` : "Out of stock"}
             </span>
           </div>

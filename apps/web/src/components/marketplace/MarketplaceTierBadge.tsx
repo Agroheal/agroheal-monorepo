@@ -19,7 +19,7 @@ export function MarketplaceTierBadge({
     <Badge
       variant="outline"
       className={cn(
-        "gap-1 border font-semibold",
+        "max-w-full min-w-0 gap-1 border font-semibold",
         isOrganic
           ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700"
           : "border-sky-500/40 bg-sky-500/10 text-sky-700",
@@ -27,11 +27,11 @@ export function MarketplaceTierBadge({
       )}
     >
       {isOrganic ? (
-        <Leaf className="h-3 w-3" />
+        <Leaf className="h-3 w-3 shrink-0" />
       ) : (
-        <ShieldCheck className="h-3 w-3" />
+        <ShieldCheck className="h-3 w-3 shrink-0" />
       )}
-      {PRODUCT_TIER_LABELS[tier]}
+      <span className="truncate">{PRODUCT_TIER_LABELS[tier]}</span>
     </Badge>
   );
 }
