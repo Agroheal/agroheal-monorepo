@@ -50,7 +50,7 @@ const STATIC_CORE_PARTICIPANTS = [
     email: "estherbola888@gmail.com",
     roleTitle: "Core Operations Driver",
     driverType: "operational" as const,
-    sharePerCard: 50,
+    sharePerCard: 100,
   },
   {
     id: "driver-3",
@@ -80,14 +80,6 @@ const STATIC_CORE_PARTICIPANTS = [
     id: "driver-6",
     name: "Tony Inyang",
     email: "tonyinyang118@gmail.com",
-    roleTitle: "Core Operations Driver",
-    driverType: "operational" as const,
-    sharePerCard: 50,
-  },
-  {
-    id: "driver-7",
-    name: "Nathaniel Omokanye",
-    email: "gkygmr56@gmail.com",
     roleTitle: "Core Operations Driver",
     driverType: "operational" as const,
     sharePerCard: 50,

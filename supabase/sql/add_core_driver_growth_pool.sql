@@ -1,4 +1,4 @@
--- Migration: Add Core Driver Growth Pool Auto-Distribution (₦50 across all 7 core drivers, ₦350 total pool)
+-- Migration: Add Core Driver Growth Pool Auto-Distribution (₦350 total pool; Esther Adetayo receives ₦100, other core drivers ₦50)
 -- Date: 2026-09-24
 
 -- 1. Create or replace distribute_core_driver_bonuses function
@@ -13,24 +13,26 @@ AS $$
 DECLARE
   v_driver RECORD;
   v_new_bal NUMERIC;
-  v_amount NUMERIC := 50.00;
+  v_amount NUMERIC;
   v_driver_emails TEXT[] := ARRAY[
     'developerelijah360@gmail.com',
     'estherbola888@gmail.com',
     'ifoodeconomy@gmail.com',
     'davidomokanye141@gmail.com',
     'efortunefb@gmail.com',
-    'tonyinyang118@gmail.com',
-    'gkygmr56@gmail.com'
+    'tonyinyang118@gmail.com'
   ];
 BEGIN
-  -- For each of the 7 core drivers (all receive ₦50.00 per activated Green Card)
+  -- For each core driver, credit their per-card share (Esther Adetayo receives ₦100.00, others ₦50.00)
   FOR v_driver IN
     SELECT id, email, wallet_balance
     FROM public.profiles
     WHERE lower(email) = ANY(v_driver_emails)
   LOOP
-    v_amount := 50.00;
+    v_amount := CASE
+      WHEN lower(v_driver.email) = 'estherbola888@gmail.com' THEN 100.00
+      ELSE 50.00
+    END;
 
     -- Check if bonus already recorded for this driver and member_id to avoid double-crediting
     IF NOT EXISTS (
@@ -141,7 +143,7 @@ BEGIN
     END IF;
   END IF;
 
-  -- Distribute Core Driver Bonus (₦50 to each of the 6 drivers)
+  -- Distribute Core Driver Bonus to each core driver
   IF v_is_first_activation THEN
     BEGIN
       PERFORM public.distribute_core_driver_bonuses(v_member_id, p_user_id);
