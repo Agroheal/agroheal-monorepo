@@ -16,6 +16,7 @@ import {
   PackageCheck,
   Store,
   Calendar,
+  LifeBuoy,
   X,
 } from "lucide-react";
 import {
@@ -101,6 +102,12 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Announcements & Legal", path: "/content", icon: FileText, hideForCoordinator: true },
       { label: "Academy & Courses", path: "/courses", icon: GraduationCap, hideForCoordinator: true },
+    ],
+  },
+  {
+    title: "Support",
+    items: [
+      { label: "Customer Support", path: "/support", icon: LifeBuoy },
     ],
   },
   {

@@ -32,6 +32,7 @@ import MarketplaceStallsPage from "@/pages/MarketplaceStallsPage";
 import MarketplaceProductsPage from "@/pages/MarketplaceProductsPage";
 import MarketplaceOrdersPage from "@/pages/MarketplaceOrdersPage";
 import NdcCentresPage from "@/pages/NdcCentresPage";
+import CustomerSupportPage from "@/pages/CustomerSupportPage";
 
 import { AdminTierProvider } from "@/context/AdminTierContext";
 
@@ -65,6 +66,7 @@ const router = createBrowserRouter([
           { path: "marketplace/products", element: <MarketplaceProductsPage /> },
           { path: "marketplace/orders", element: <MarketplaceOrdersPage /> },
           { path: "marketplace/ndc", element: <NdcCentresPage /> },
+          { path: "support", element: <CustomerSupportPage /> },
           { path: "settings", element: <SettingsPage /> },
         ],
       },

@@ -62,6 +62,7 @@ import FarmSlotsBridge from "@/page/website/FarmSlotsBridge";
 import AffiliateBridge from "@/page/website/AffiliateBridge";
 import GreenCardCampaign from "@/page/website/funnels/GreenCardCampaign";
 import ClaimAccount from "@/page/website/checkout/ClaimAccount";
+import SupportWidget from "@/components/support/SupportWidget";
 
 export {
   MARKETING_DESTINATIONS,
@@ -85,7 +86,19 @@ const PreservedGcRedirect: React.FC = () => {
   return <Navigate to={`/gc${location.search}`} replace />;
 };
 
+// Site-wide shell: renders every route plus the floating customer-support
+// launcher, so the support icon appears on all pages without touching layouts.
+const RootShell: React.FC = () => (
+  <>
+    <Outlet />
+    <SupportWidget />
+  </>
+);
+
 export const appRouter = createBrowserRouter([
+  {
+    element: <RootShell />,
+    children: [
   // Dedicated Campaign & Marketing Funnel Routes (Standalone full-bleed layout)
   {
     path: "/gc",
@@ -326,6 +339,8 @@ export const appRouter = createBrowserRouter([
           { path: "wallet", element: <Navigate to="/legacy/dashboard/transactions" replace /> },
         ],
       },
+    ],
+  },
     ],
   },
 ]);
