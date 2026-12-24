@@ -24,6 +24,7 @@ import {
   HelpCircle,
   ChevronRight,
   Landmark,
+  UserPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
@@ -831,7 +832,16 @@ const Dashboard = () => {
       ].reduce((sum, level) => sum + (level?.length || 0), 0)
     : 0;
 
-  // Key figures surfaced at a glance so a member sees their status without hunting.
+  const firstName = profile?.full_name?.split(" ")[0] || "Member";
+  const initials =
+    (profile?.full_name || "")
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join("") || "AG";
+
+  // Key figures shown on the header strip so a member sees their status at a glance.
   const overviewStats = [
     {
       id: "slots",
@@ -840,7 +850,6 @@ const Dashboard = () => {
       hint: totalSlotsPurchased > 0 ? "Active production units" : "No slots yet",
       path: totalSlotsPurchased > 0 ? "/dashboard/farm-operations/my-slots" : "/dashboard/farm-operations/buy-slots",
       icon: Sprout,
-      iconBg: "bg-emerald-100 text-emerald-700",
     },
     {
       id: "team",
@@ -849,7 +858,6 @@ const Dashboard = () => {
       hint: "In your 5x7 matrix",
       path: "/dashboard/my-network",
       icon: Users,
-      iconBg: "bg-emerald-100 text-emerald-700",
     },
     {
       id: "directs",
@@ -858,7 +866,6 @@ const Dashboard = () => {
       hint: `${qualifiedDirectsCount} qualified`,
       path: "/dashboard/my-network",
       icon: GitBranch,
-      iconBg: "bg-emerald-100 text-emerald-700",
     },
     {
       id: "membership",
@@ -871,17 +878,28 @@ const Dashboard = () => {
           : "Activate Green Card",
       path: isCardHolder ? "/dashboard/profile/green-card" : "/dashboard/checkout?bundle=starter",
       icon: IdCard,
-      iconBg: isCardHolder ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700",
     },
   ];
 
-  // Quick Access grouped into short, plainly-labelled sections for easy scanning.
-  const TILE_GROUPS = [
-    { id: "membership", label: "Membership & Wallet", ids: ["quick-checkout", "green-card", "earnings"] },
-    { id: "farms", label: "Farms & Production", ids: ["my-slots", "buy-slots"] },
-    { id: "team", label: "Team & Learning", ids: ["network", "academy"] },
-    { id: "account", label: "Account & Support", ids: ["profile", "support", "legacy-portal"] },
-  ];
+  // Action-first labels for the Quick Actions row (no metrics shown).
+  const ACTION_LABELS: Record<string, string> = {
+    "quick-checkout": isCardHolder ? "Upgrade Membership" : "Activate Membership",
+    "buy-slots": "Buy a Farm Slot",
+    earnings: "View My Wallet",
+    network: "View My Network",
+    "green-card": "View My Green Card",
+    "my-slots": "View My Farm Slots",
+    academy: "Open the Academy",
+    profile: "Update My Profile",
+    support: "Get Help & Support",
+    "legacy-portal": "Open Legacy Portal",
+  };
+
+  // Only the most useful, plainly-named actions are surfaced here.
+  const QUICK_ACTION_IDS = ["quick-checkout", "buy-slots", "earnings", "network", "green-card", "support", "legacy-portal"];
+  const quickActions = QUICK_ACTION_IDS.map((id) => menuTiles.find((t) => t.id === id)).filter(
+    (t): t is (typeof menuTiles)[number] => Boolean(t),
+  );
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -892,79 +910,91 @@ const Dashboard = () => {
         onSuccess={() => setMustChangePassword(false)}
       />
 
-      <div className="bg-green-800 px-4 md:px-8 pt-8 pb-16">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#04351a] via-[#075c2b] to-[#0a7a35] px-4 md:px-8 pt-7 pb-8">
+        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-emerald-400/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-amber-300/10 blur-3xl" />
+
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="max-w-[96%] mx-auto flex flex-wrap items-center justify-between gap-4"
+          className="relative max-w-[96%] mx-auto"
         >
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-white">
-              Welcome, {profile?.full_name?.split(" ")[0]}
-            </h1>
-            <p className="text-xs sm:text-sm text-green-200 mt-0.5">
-              Learn to Earn Agribusiness Platform (LEAP) Dashboard
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-base font-bold text-white ring-1 ring-white/25 backdrop-blur-sm sm:h-14 sm:w-14 sm:text-lg">
+                {initials}
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-xl font-bold leading-tight text-white sm:text-2xl md:text-[28px]">
+                  Welcome back, {firstName}
+                </h1>
+                <p className="mt-0.5 text-xs text-emerald-100/80 sm:text-sm">
+                  Learn to Earn Agribusiness Platform (LEAP)
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {profile?.member_id ? (
+                <Link
+                  to="/dashboard/profile/green-card"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white shadow-xs backdrop-blur-sm transition-colors hover:bg-white/20 sm:text-sm"
+                  title="View Official Green Card"
+                >
+                  <Award className="w-4 h-4 text-emerald-300" />
+                  <span className="font-mono">{formatAgcId(profile?.member_id as string)}</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                </Link>
+              ) : isCardHolder ? (
+                <Link
+                  to="/dashboard/profile/green-card"
+                  className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 py-2 text-xs font-bold text-emerald-100 shadow-xs backdrop-blur-sm transition-colors hover:bg-emerald-500/35 sm:text-sm"
+                  title="Green Card Active — ID Generating"
+                >
+                  <Award className="w-4 h-4 text-emerald-300" />
+                  <span>GREEN CARD ACTIVE</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                </Link>
+              ) : (
+                <Link
+                  to="/dashboard/checkout?bundle=starter"
+                  className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/25 px-3.5 py-2 text-xs font-bold text-amber-100 shadow-xs backdrop-blur-sm transition-colors hover:bg-amber-500/35 sm:text-sm"
+                  title="Get your AgroHeal Green Card"
+                >
+                  <Award className="w-4 h-4 text-amber-300" />
+                  <span>NO GREENCARD YET</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                </Link>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {profile?.member_id ? (
+          {/* Key figures */}
+          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {overviewStats.map((stat) => (
               <Link
-                to="/dashboard/profile/green-card"
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-semibold backdrop-blur-sm border border-white/20 transition-colors shadow-xs"
-                title="View Official Green Card"
+                key={stat.id}
+                to={stat.path}
+                className="group rounded-2xl bg-white/10 p-3.5 ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-white/15"
               >
-                <Award className="w-4 h-4 text-emerald-300" />
-                <span className="font-mono">{formatAgcId(profile?.member_id as string)}</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-100/80">
+                    {stat.label}
+                  </span>
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15 text-white">
+                    <stat.icon className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+                <p className="mt-2 text-xl font-extrabold tracking-tight text-white sm:text-2xl">{stat.value}</p>
+                <p className="mt-0.5 line-clamp-1 text-[11px] text-emerald-100/70">{stat.hint}</p>
               </Link>
-            ) : isCardHolder ? (
-              <Link
-                to="/dashboard/profile/green-card"
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 text-xs sm:text-sm font-bold backdrop-blur-sm border border-emerald-400/40 transition-colors shadow-xs"
-                title="Green Card Active — ID Generating"
-              >
-                <Award className="w-4 h-4 text-emerald-300" />
-                <span>GREEN CARD ACTIVE</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              </Link>
-            ) : (
-              <Link
-                to="/dashboard/checkout?bundle=starter"
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 text-xs sm:text-sm font-bold backdrop-blur-sm border border-amber-400/40 transition-colors shadow-xs"
-                title="Get your AgroHeal Green Card"
-              >
-                <Award className="w-4 h-4 text-amber-300" />
-                <span>NO GREENCARD YET</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-              </Link>
-            )}
+            ))}
           </div>
         </motion.div>
       </div>
 
-      <div className="px-4 md:px-8 -mt-8 pb-12 max-w-[96%] mx-auto">
-        {/* ── OVERVIEW: KEY FIGURES AT A GLANCE ── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
-          {overviewStats.map((stat) => (
-            <Link
-              key={stat.id}
-              to={stat.path}
-              className="group rounded-2xl border border-gray-200/80 bg-white p-4 shadow-sm hover:border-emerald-600 hover:shadow-md transition-all"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-gray-500">{stat.label}</span>
-                <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${stat.iconBg}`}>
-                  <stat.icon className="h-4 w-4" />
-                </span>
-              </div>
-              <p className="mt-2 text-2xl font-extrabold tracking-tight text-gray-900">{stat.value}</p>
-              <p className="mt-0.5 line-clamp-1 text-[11px] text-gray-400">{stat.hint}</p>
-            </Link>
-          ))}
-        </div>
-
+      <div className="px-4 md:px-8 pt-6 pb-12 max-w-[96%] mx-auto">
         {/* ── HANDOVER: BANNER (BEFORE MILESTONE 2) vs GREEN CARD FIRST 5™ & POINTS SIDE-BY-SIDE (AFTER MILESTONE 2) ── */}
         {!profile?.has_purchased_starter_pack ? (
           <>
@@ -1002,84 +1032,50 @@ const Dashboard = () => {
           onOpenShareModal={() => setShowShareModal(true)}
         />
 
-        {/* ── QUICK ACCESS (GROUPED FOR EASY NAVIGATION) ── */}
-        <div className="space-y-6 mb-6">
-          {TILE_GROUPS.map((group) => {
-            const tiles = group.ids
-              .map((id) => menuTiles.find((t) => t.id === id))
-              .filter((t): t is (typeof menuTiles)[number] => Boolean(t));
-            if (tiles.length === 0) return null;
+        {/* ── QUICK ACTIONS ── */}
+        <div className="mb-6">
+          <h2 className="mb-3 px-1 text-sm font-bold text-gray-900">Quick Actions</h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <button
+              type="button"
+              onClick={() => setShowShareModal(true)}
+              className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white p-4 text-center transition-all hover:-translate-y-0.5 hover:border-emerald-600 hover:shadow-md"
+            >
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <UserPlus className="h-5 w-5" />
+              </span>
+              <span className="text-xs font-semibold text-gray-700 group-hover:text-emerald-800">
+                Invite Someone
+              </span>
+            </button>
 
-            return (
-              <div key={group.id}>
-                <h2 className="mb-3 px-1 text-sm font-bold text-gray-900">{group.label}</h2>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                  {tiles.map((tile, index) => (
-                    <motion.div
-                      key={tile.id}
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.3, delay: index * 0.03 }}
-                    >
-                      {tile.id === "quick-checkout" ? (
-                        <Link
-                          to={tile.path}
-                          className="group flex h-full flex-col justify-between rounded-2xl border-2 border-emerald-400 bg-gradient-to-br from-[#062c14] via-[#093d1c] to-[#041a0c] p-4 text-white shadow-lg shadow-emerald-950/25 hover:border-amber-400 hover:shadow-xl transition-all duration-200"
-                        >
-                          <div className="flex items-center gap-3">
-                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-emerald-950">
-                              <tile.icon className="h-5 w-5" />
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                                {tile.title}
-                              </p>
-                              <p className="truncate text-sm font-extrabold text-white">
-                                {tile.metricValue}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-emerald-700/60 pt-2 text-[11px] text-emerald-100">
-                            <span className="line-clamp-1">{(tile as any).actionLabel || "Continue"}</span>
-                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                          </div>
-                        </Link>
-                      ) : (
-                        <Link
-                          to={tile.path}
-                          onClick={
-                            tile.id === "legacy-portal"
-                              ? (e) => {
-                                  e.preventDefault();
-                                  window.location.href = tile.path;
-                                }
-                              : undefined
-                          }
-                          className="group flex h-full flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 hover:border-emerald-600 hover:shadow-md transition-all duration-200"
-                        >
-                          <div className="flex items-center gap-3">
-                            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tile.iconBg}`}>
-                              <tile.icon className="h-5 w-5" />
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-[11px] font-semibold text-gray-500">{tile.title}</p>
-                              <p className="truncate text-sm font-extrabold text-gray-900 group-hover:text-emerald-800">
-                                {tile.metricValue}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-100 pt-2">
-                            <span className="line-clamp-1 text-[11px] text-gray-400">{tile.subtitle}</span>
-                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-gray-400 group-hover:text-emerald-700" />
-                          </div>
-                        </Link>
-                      )}
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+            {quickActions.map((tile) => (
+              <Link
+                key={tile.id}
+                to={tile.path}
+                onClick={
+                  tile.id === "legacy-portal"
+                    ? (e) => {
+                        e.preventDefault();
+                        window.location.href = tile.path;
+                      }
+                    : undefined
+                }
+                className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white p-4 text-center transition-all hover:-translate-y-0.5 hover:border-emerald-600 hover:shadow-md"
+              >
+                <span
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+                    tile.id === "quick-checkout" ? "bg-emerald-800 text-white" : "bg-emerald-50 text-emerald-700"
+                  }`}
+                >
+                  <tile.icon className="h-5 w-5" />
+                </span>
+                <span className="text-xs font-semibold text-gray-700 group-hover:text-emerald-800">
+                  {ACTION_LABELS[tile.id]}
+                </span>
+              </Link>
+            ))}
+          </div>
         </div>
 
 
