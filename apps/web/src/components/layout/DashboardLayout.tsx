@@ -124,7 +124,7 @@ const getNavGroups = (isLegacy = false): NavGroup[] => [
       { label: "My Orders", path: "/dashboard/marketplace/orders" },
       { label: "Become a Producer", path: "/dashboard/marketplace/become-producer" },
       { label: "My Stall", path: "/dashboard/marketplace/my-stall" },
-      { label: "NDC Console", path: "/dashboard/marketplace/ndc" },
+      { label: "NDC Portal", path: "/ndc" },
     ],
   },
   {
@@ -251,9 +251,6 @@ const getPageTitle = (currentPath: string): string => {
   }
   if (currentPath === "/dashboard/marketplace/my-stall") {
     return "Marketplace · My Stall";
-  }
-  if (currentPath === "/dashboard/marketplace/ndc") {
-    return "Marketplace · NDC Console";
   }
   if (currentPath.startsWith("/marketplace")) {
     return "Green Card Marketplace";
@@ -756,7 +753,7 @@ const DashboardLayout = () => {
         ? "/dashboard/marketplace/become-producer"
         : "/dashboard/marketplace/my-stall",
     );
-    if (!mktRoles.isNdcOperator) hidden.add("/dashboard/marketplace/ndc");
+    if (!mktRoles.isNdcOperator) hidden.add("/ndc");
     return hidden;
   }, [mktRoles]);
 
