@@ -17,6 +17,7 @@ import {
   CornerDownRight,
   PanelLeft,
   Landmark,
+  ShieldCheck,
   CreditCard,
   Users,
   PlusCircle,
@@ -63,6 +64,8 @@ interface NavGroup {
 }
 
 import { isLegacyMember } from "@shared/businessRules";
+import { getAccessibleConsoles } from "@shared";
+import { ADMIN_CONSOLE_URL } from "@/config/Index";
 
 // ── Consolidated Information Hierarchy ──
 // 1. Overview (#1)
@@ -708,7 +711,7 @@ const DashboardLayout = () => {
   const navigate = useNavigate();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
-  const { session, profile, hasGreenCard, isAdmin, isSuperAdmin, isCoordinator } = useAuth();
+  const { session, profile, hasGreenCard, isAdmin, isSuperAdmin, isCoordinator, role } = useAuth();
 
   const normalizedPath = normalizePath(pathname);
 
@@ -756,6 +759,20 @@ const DashboardLayout = () => {
     if (!mktRoles.isNdcOperator) hidden.add("/ndc");
     return hidden;
   }, [mktRoles]);
+
+  // One login, many consoles — show a switch tab to the Admin / NDC console
+  // when this account holds more than just the member dashboard.
+  const consoleKeys = useMemo(
+    () =>
+      getAccessibleConsoles({
+        role,
+        hasMemberData: hasGreenCard,
+        isNdcOperator: mktRoles.isNdcOperator,
+      }).map((c) => c.key),
+    [role, hasGreenCard, mktRoles.isNdcOperator],
+  );
+  const showAdminSwitch = consoleKeys.includes("admin");
+  const showNdcSwitch = consoleKeys.includes("ndc");
 
   // Producer pages stay locked (with a lock badge) until the member has paid
   // for an active Green Card membership.
@@ -832,7 +849,7 @@ const DashboardLayout = () => {
       sessionStorage.removeItem("agroheal_impersonated");
       await supabase.auth.signOut();
     } catch {}
-    const adminUrl = (import.meta.env.VITE_ADMIN_URL as string) || "http://localhost:5175";
+    const adminUrl = ADMIN_CONSOLE_URL;
     window.location.href = adminUrl;
   };
 
@@ -1109,6 +1126,36 @@ const DashboardLayout = () => {
                   <Landmark className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Legacy</span>
                 </button>
+              </div>
+            )}
+
+            {/* One login, many consoles — switch to Admin / NDC console */}
+            {(showAdminSwitch || showNdcSwitch) && (
+              <div className="flex items-center p-0.5 rounded-xl bg-gray-100 border border-gray-200 shadow-2xs">
+                {showAdminSwitch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.location.href = ADMIN_CONSOLE_URL;
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-xs font-bold text-gray-600 hover:text-gray-900 transition-all cursor-pointer flex items-center gap-1.5"
+                    title="Switch to the Admin Console"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Admin</span>
+                  </button>
+                )}
+                {showNdcSwitch && (
+                  <button
+                    type="button"
+                    onClick={() => navigate("/ndc")}
+                    className="px-2.5 py-1 rounded-lg text-xs font-bold text-gray-600 hover:text-gray-900 transition-all cursor-pointer flex items-center gap-1.5"
+                    title="Switch to the NDC Console"
+                  >
+                    <Landmark className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">NDC</span>
+                  </button>
+                )}
               </div>
             )}
 

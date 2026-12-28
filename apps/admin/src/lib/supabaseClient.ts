@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { createSharedCookieStorage } from "@shared";
 
 const supabaseUrl =
   import.meta.env.VITE_SUPABASE_URL ||
@@ -18,6 +19,10 @@ export const supabase = createClient(
   supabaseAnonKey || "placeholder-anon-key",
   {
     auth: {
+      // One shared session across every *.agroheal.solutions subdomain, so
+      // members and admins sign in once. See
+      // packages/shared/src/browserCookieStorage.ts.
+      storage: createSharedCookieStorage(),
       lock: async (_name, _acquireTimeout, fn) => {
         return await fn();
       },

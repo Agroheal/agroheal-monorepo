@@ -18,6 +18,7 @@ import {
   Calendar,
   LifeBuoy,
   ClipboardList,
+  Home,
   X,
 } from "lucide-react";
 import {
@@ -41,6 +42,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { supabase } from "@/lib/supabaseClient";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { AdminTierToggle } from "@/components/admin/AdminTierToggle";
+import { getAccessibleConsoles } from "@shared";
 
 interface NavItem {
   label: string;
@@ -84,8 +86,13 @@ const navGroups: NavGroup[] = [
       { label: "Producer Stalls", path: "/marketplace/stalls", icon: Store, hideForCoordinator: true },
       { label: "Marketplace Products", path: "/marketplace/products", icon: PackageCheck, hideForCoordinator: true },
       { label: "Marketplace Orders", path: "/marketplace/orders", icon: CreditCard, hideForCoordinator: true },
-      { label: "NDC Centres", path: "/marketplace/ndc", icon: Landmark, hideForCoordinator: true },
-      { label: "NDC Applications", path: "/marketplace/ndc-applications", icon: ClipboardList, hideForCoordinator: true },
+    ],
+  },
+  {
+    title: "NDC Network",
+    items: [
+      { label: "NDC Centres", path: "/ndc/centres", icon: Landmark, hideForCoordinator: true },
+      { label: "NDC Applications", path: "/ndc/applications", icon: ClipboardList, hideForCoordinator: true },
     ],
   },
   {
@@ -122,6 +129,22 @@ const navGroups: NavGroup[] = [
 
 const MARKETPLACE_PATH_PREFIX = "/marketplace/";
 const MARKETPLACE_STAFF_HOME = "/marketplace/stalls";
+const NDC_PATH_PREFIX = "/ndc/";
+const NDC_STAFF_HOME = "/ndc/centres";
+
+// "One login, many consoles": the switch back to the member dashboard. Env
+// override wins; otherwise derive from the current host so it works in
+// production with no extra config (admin.agroheal.solutions → www).
+function resolveMemberConsoleUrl(): string {
+  const configured = import.meta.env.VITE_MEMBER_URL as string | undefined;
+  if (configured) return configured;
+  if (typeof window === "undefined") return "https://www.agroheal.solutions";
+  const { protocol, hostname } = window.location;
+  if (hostname === "localhost" || hostname === "127.0.0.1") {
+    return `${protocol}//localhost:5174`;
+  }
+  return `${protocol}//www.${hostname.replace(/^admin\./, "")}`;
+}
 
 function isItemActive(path: string, pathname: string) {
   return path === "/" ? pathname === "/" : pathname.startsWith(path);
@@ -142,6 +165,16 @@ function AdminSidebarInner({
 }) {
   const { isMobile, openMobile, setOpenMobile } = useSidebar();
   const location = useLocation();
+
+  // One login, many consoles: a staff account that also holds member data
+  // (owns a Green Card) gets a switch back to the Member Dashboard.
+  const memberConsoleUrl = resolveMemberConsoleUrl();
+  const consoleKeys = getAccessibleConsoles({
+    role: profile?.role,
+    email: profile?.email,
+    hasMemberData: Boolean(profile?.has_greencard),
+  }).map((c) => c.key);
+  const showMemberSwitch = consoleKeys.includes("member");
 
   // Automatically close mobile drawer when navigating
   useEffect(() => {
@@ -235,6 +268,20 @@ function AdminSidebarInner({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {showMemberSwitch && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 cursor-pointer gap-1.5 px-2.5 text-xs"
+                onClick={() => {
+                  window.location.href = memberConsoleUrl;
+                }}
+                title="Switch to Member Dashboard"
+              >
+                <Home className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Member</span>
+              </Button>
+            )}
             <AdminTierToggle />
             <div className="flex items-center gap-2 pl-2 border-l border-border/60">
               <span className="hidden text-sm text-muted-foreground lg:inline">{profile?.full_name}</span>
@@ -254,13 +301,17 @@ function AdminSidebarInner({
 }
 
 export default function AdminLayout() {
-  const { profile, isSupport, isCoordinator, hasTreasuryAccess, isSuperDeveloper, isMarketplaceStaff } = useAdminAuth();
+  const { profile, isSupport, isCoordinator, hasTreasuryAccess, isSuperDeveloper, isMarketplaceStaff, isNdcStaff } = useAdminAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   // Marketplace Staff may only use the Marketplace pages. Any other page
   // (dashboard, members, treasury…) sends them to Producer Stalls.
   const isOffMarketplacePage = !location.pathname.startsWith(MARKETPLACE_PATH_PREFIX);
+
+  // NDC Staff may only use the NDC Network pages. Any other page sends them
+  // to NDC Centres. Kept separate from Marketplace Staff.
+  const isOffNdcPage = !location.pathname.startsWith(NDC_PATH_PREFIX);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -276,6 +327,7 @@ export default function AdminLayout() {
     .map((group) => {
       const filteredItems = group.items.filter((item) => {
         if (isMarketplaceStaff) return item.path.startsWith(MARKETPLACE_PATH_PREFIX);
+        if (isNdcStaff) return item.path.startsWith(NDC_PATH_PREFIX);
         if (item.superAdminOnly && !isSuperAdmin) return false;
         if (item.requireTreasury && !hasTreasuryAccess) return false;
         if (item.hideForSupport && isSupport) return false;
@@ -298,6 +350,10 @@ export default function AdminLayout() {
 
   if (isMarketplaceStaff && isOffMarketplacePage) {
     return <Navigate to={MARKETPLACE_STAFF_HOME} replace />;
+  }
+
+  if (isNdcStaff && isOffNdcPage) {
+    return <Navigate to={NDC_STAFF_HOME} replace />;
   }
 
   return (

@@ -114,11 +114,25 @@ export default function NdcApplications() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-gray-900">Applications</h1>
-        <p className="text-sm text-gray-500">
-          People who applied to register a centre under {selectedCentre?.name ?? "this headquarters"}.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-gray-900">Applications</h1>
+          <p className="text-sm text-gray-500">
+            People who applied to register a centre under {selectedCentre?.name ?? "this headquarters"}.
+          </p>
+        </div>
+        {!loading && (
+          <Badge
+            variant="outline"
+            className={
+              pending.length
+                ? "border-amber-500/40 bg-amber-500/10 text-amber-700"
+                : "border-gray-300 bg-gray-100 text-gray-600"
+            }
+          >
+            {pending.length} pending
+          </Badge>
+        )}
       </div>
 
       {loading ? (

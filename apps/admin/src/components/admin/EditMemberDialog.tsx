@@ -148,6 +148,8 @@ export function EditMemberDialog({
         return { value: "support", label: "Support Specialist" };
       case "marketplace_staff":
         return { value: "marketplace_staff", label: "Marketplace Staff" };
+      case "ndc_staff":
+        return { value: "ndc_staff", label: "NDC Staff" };
       case "user":
       default:
         return { value: "user", label: "Standard Member" };

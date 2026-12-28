@@ -57,8 +57,14 @@ function formatDate(value: string | null): string {
 }
 
 export default function NdcApplicationsPage() {
-  const { isAdmin, isSuperDeveloper } = useAdminAuth();
-  const canManage = isAdmin || isSuperDeveloper;
+  const { canManageNdc, profile } = useAdminAuth();
+  const canManage = canManageNdc;
+
+  // A headquarters operator (the member an admin linked to a HQ centre) may
+  // review applications submitted under that headquarters. This mirrors the
+  // ndc_review_application RPC check so the buttons are live for the right
+  // person and stay disabled for everyone else.
+  const [myHqIds, setMyHqIds] = useState<Set<string>>(new Set());
 
   const [applications, setApplications] = useState<NdcApplication[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -120,6 +126,27 @@ export default function NdcApplicationsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    const uid = profile?.id;
+    if (!uid) return;
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("ndc_centres")
+        .select("id")
+        .eq("operator_id", uid)
+        .eq("is_headquarters", true);
+      if (!cancelled) {
+        setMyHqIds(new Set(((data as { id: string }[] | null) || []).map((c) => c.id)));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.id]);
+
+  const canReview = (app: NdcApplication) => canManage || myHqIds.has(app.headquarters_id);
+
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return applications.filter((a) => {
@@ -134,9 +161,18 @@ export default function NdcApplicationsPage() {
     });
   }, [applications, statusFilter, search, hqNames, names]);
 
+  const summary = useMemo(
+    () => ({
+      pending: applications.filter((a) => a.status === "pending").length,
+      approved: applications.filter((a) => a.status === "approved").length,
+      rejected: applications.filter((a) => a.status === "rejected").length,
+    }),
+    [applications],
+  );
+
   const review = async (app: NdcApplication, decision: "approved" | "rejected") => {
-    if (!canManage) {
-      flash(setErrorMessage, "Only platform admins can review NDC applications.");
+    if (!canReview(app)) {
+      flash(setErrorMessage, "Only the headquarters operator for this centre, or a platform admin, can review it.");
       return;
     }
     if (
@@ -237,6 +273,19 @@ export default function NdcApplicationsPage() {
         </div>
       </div>
 
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { label: "Pending", value: summary.pending, cls: "border-amber-500/30 bg-amber-500/10 text-amber-500" },
+          { label: "Approved", value: summary.approved, cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-500" },
+          { label: "Rejected", value: summary.rejected, cls: "border-red-500/30 bg-red-500/10 text-red-500" },
+        ].map((s) => (
+          <div key={s.label} className={cn("rounded-xl border px-4 py-3", s.cls)}>
+            <p className="text-2xl font-bold leading-none">{s.value}</p>
+            <p className="mt-1 text-[11px] font-medium">{s.label}</p>
+          </div>
+        ))}
+      </div>
+
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative max-w-sm flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
@@ -320,7 +369,8 @@ export default function NdcApplicationsPage() {
                               type="button"
                               size="sm"
                               variant="outline"
-                              disabled={!canManage}
+                              disabled={!canReview(app)}
+                              title={!canReview(app) ? "Only this headquarters' operator or NDC staff can review" : undefined}
                               onClick={() => review(app, "approved")}
                               className="h-7 px-2 text-[11px] gap-1 border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
                             >
@@ -330,7 +380,8 @@ export default function NdcApplicationsPage() {
                               type="button"
                               size="sm"
                               variant="outline"
-                              disabled={!canManage}
+                              disabled={!canReview(app)}
+                              title={!canReview(app) ? "Only this headquarters' operator or NDC staff can review" : undefined}
                               onClick={() => review(app, "rejected")}
                               className="h-7 px-2 text-[11px] gap-1 border-destructive/30 text-destructive hover:bg-destructive/10"
                             >

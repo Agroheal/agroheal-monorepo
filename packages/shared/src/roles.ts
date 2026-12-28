@@ -9,9 +9,12 @@ export const UserRole = {
   REVIEWER: "reviewer",
   COORDINATOR: "coordinator",
   SUPPORT: "support",
-  // Staff who run the marketplace only (stalls, products, prices, NDC results).
+  // Staff who run the marketplace only (stalls, products, prices).
   // No access to money, margins, wallets, treasury or member records.
   MARKETPLACE_STAFF: "marketplace_staff",
+  // Staff who run the NDC network only (centres + applications).
+  // Kept fully separate from Marketplace Staff; no access to any other admin area.
+  NDC_STAFF: "ndc_staff",
   MEMBER: "user",
   // Marketplace participant roles (non-administrative)
   PRODUCER: "producer",
@@ -49,6 +52,9 @@ export function parseUserRole(role?: string | null): UserRole {
     case "marketplace_staff":
     case "marketplace":
       return UserRole.MARKETPLACE_STAFF;
+    case "ndc_staff":
+    case "ndc-staff":
+      return UserRole.NDC_STAFF;
     case "coordinator":
       return UserRole.COORDINATOR;
     case "producer":
@@ -81,7 +87,8 @@ export function canAccessAdminPortal(role?: string | null, email?: string | null
     parsed === UserRole.SUPPORT ||
     parsed === UserRole.COORDINATOR ||
     parsed === UserRole.REVIEWER ||
-    parsed === UserRole.MARKETPLACE_STAFF
+    parsed === UserRole.MARKETPLACE_STAFF ||
+    parsed === UserRole.NDC_STAFF
   );
 }
 
@@ -90,6 +97,14 @@ export function canAccessAdminPortal(role?: string | null, email?: string | null
  */
 export function isMarketplaceStaff(role?: string | null): boolean {
   return parseUserRole(role) === UserRole.MARKETPLACE_STAFF;
+}
+
+/**
+ * NDC staff: may only use the NDC Network section of the admin portal
+ * (NDC centres + applications). Fully separate from Marketplace Staff.
+ */
+export function isNdcStaff(role?: string | null): boolean {
+  return parseUserRole(role) === UserRole.NDC_STAFF;
 }
 
 /**
@@ -180,6 +195,7 @@ export const ROLE_HIERARCHY_RANK: Record<UserRole, number> = {
   [UserRole.COORDINATOR]: 2,
   [UserRole.SUPPORT]: 1,
   [UserRole.MARKETPLACE_STAFF]: 1,
+  [UserRole.NDC_STAFF]: 1,
   [UserRole.MEMBER]: 0,
   // Participant roles sit alongside members (non-administrative tiers)
   [UserRole.PRODUCER]: 0,
@@ -295,6 +311,21 @@ export const ALL_ROLE_PRIVILEGES: RolePrivilegeDefinition[] = [
     },
   },
   {
+    role: UserRole.NDC_STAFF,
+    title: "NDC Staff",
+    rank: 1,
+    description: "NDC network only: manage NDC centres and review NDC applications. Separate from Marketplace Staff; no access to marketplace, money, wallets, treasury or member records.",
+    capabilities: {
+      manage_system_configs: false,
+      access_treasury: false,
+      process_withdrawals: false,
+      manage_members: false,
+      manage_farms: false,
+      mutate_financials: false,
+      export_data: false,
+    },
+  },
+  {
     role: UserRole.MEMBER,
     title: "Standard Member",
     rank: 0,
@@ -366,6 +397,7 @@ export function getAllowedAssignableRoles(
       UserRole.ADMIN,
       UserRole.COORDINATOR,
       UserRole.MARKETPLACE_STAFF,
+      UserRole.NDC_STAFF,
       UserRole.MEMBER,
     ];
   }
@@ -375,12 +407,13 @@ export function getAllowedAssignableRoles(
     return [
       UserRole.COORDINATOR,
       UserRole.MARKETPLACE_STAFF,
+      UserRole.NDC_STAFF,
       UserRole.MEMBER,
     ];
   }
 
   if (parseUserRole(role) === UserRole.ADMIN) {
-    return [UserRole.MARKETPLACE_STAFF, UserRole.MEMBER];
+    return [UserRole.MARKETPLACE_STAFF, UserRole.NDC_STAFF, UserRole.MEMBER];
   }
 
   return [];
@@ -456,4 +489,13 @@ export function canManageMarketplace(role?: string | null, email?: string | null
  */
 export function canManageMarketplaceMoney(role?: string | null, email?: string | null): boolean {
   return isPlatformAdmin(role, email);
+}
+
+/**
+ * Checks if a user may oversee the NDC network
+ * (create/edit centres, review applications).
+ * Platform admins and NDC Staff.
+ */
+export function canManageNdc(role?: string | null, email?: string | null): boolean {
+  return isPlatformAdmin(role, email) || isNdcStaff(role);
 }

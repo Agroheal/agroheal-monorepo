@@ -8,6 +8,7 @@ import {
   Plus,
   Pencil,
   Trash2,
+  AlertTriangle,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -45,8 +46,6 @@ import { exportToExcel } from "@shared";
 import type { NdcCentre, NdcStatus } from "@shared";
 import { cn } from "@/lib/utils";
 
-const UNASSIGNED_OPERATOR = "none";
-
 interface OperatorOption {
   id: string;
   full_name: string | null;
@@ -55,7 +54,8 @@ interface OperatorOption {
 
 interface CentreFormState {
   name: string;
-  operator_id: string;
+  operator_name: string;
+  operator_email: string;
   state: string;
   lga: string;
   address: string;
@@ -66,7 +66,8 @@ interface CentreFormState {
 
 const EMPTY_FORM: CentreFormState = {
   name: "",
-  operator_id: UNASSIGNED_OPERATOR,
+  operator_name: "",
+  operator_email: "",
   state: "",
   lga: "",
   address: "",
@@ -93,12 +94,11 @@ function formatDate(value: string): string {
 }
 
 export default function NdcCentresPage() {
-  const { isAdmin, isSuperDeveloper } = useAdminAuth();
-  const canManage = isAdmin || isSuperDeveloper;
+  const { canManageNdc } = useAdminAuth();
+  const canManage = canManageNdc;
 
   const [centres, setCentres] = useState<NdcCentre[]>([]);
   const [operatorMap, setOperatorMap] = useState<Record<string, OperatorOption>>({});
-  const [operators, setOperators] = useState<OperatorOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -128,19 +128,17 @@ export default function NdcCentresPage() {
       setCentres(rows);
 
       const operatorIds = Array.from(new Set(rows.map((c) => c.operator_id).filter(Boolean))) as string[];
-      const { data: profs, error: profErr } = await supabase
-        .from("profiles")
-        .select("id, full_name, email")
-        .order("full_name", { ascending: true });
-      if (profErr) throw profErr;
-
-      const allOperators = (profs || []) as OperatorOption[];
-      setOperators(allOperators);
-
       const map: Record<string, OperatorOption> = {};
-      allOperators.forEach((p) => {
-        if (operatorIds.includes(p.id)) map[p.id] = p;
-      });
+      if (operatorIds.length > 0) {
+        const { data: profs, error: profErr } = await supabase
+          .from("profiles")
+          .select("id, full_name, email")
+          .in("id", operatorIds);
+        if (profErr) throw profErr;
+        ((profs || []) as OperatorOption[]).forEach((p) => {
+          map[p.id] = p;
+        });
+      }
       setOperatorMap(map);
     } catch (err) {
       flash(setErrorMessage, (err as Error).message || "Failed to load NDC centres.");
@@ -170,6 +168,29 @@ export default function NdcCentresPage() {
     });
   }, [centres, search, operatorMap]);
 
+  const centreNameById = useMemo(
+    () => Object.fromEntries(centres.map((c) => [c.id, c.name])) as Record<string, string>,
+    [centres],
+  );
+
+  const childCountByHq = useMemo(() => {
+    const map: Record<string, number> = {};
+    centres.forEach((c) => {
+      if (c.headquarters_id) map[c.headquarters_id] = (map[c.headquarters_id] || 0) + 1;
+    });
+    return map;
+  }, [centres]);
+
+  const summary = useMemo(
+    () => ({
+      total: centres.length,
+      hq: centres.filter((c) => c.is_headquarters).length,
+      sub: centres.filter((c) => !c.is_headquarters).length,
+      needsOperator: centres.filter((c) => c.is_headquarters && !c.operator_id).length,
+    }),
+    [centres],
+  );
+
   const openCreate = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
@@ -177,10 +198,12 @@ export default function NdcCentresPage() {
   };
 
   const openEdit = (centre: NdcCentre) => {
+    const op = centre.operator_id ? operatorMap[centre.operator_id] : undefined;
     setEditing(centre);
     setForm({
       name: centre.name || "",
-      operator_id: centre.operator_id || UNASSIGNED_OPERATOR,
+      operator_name: op?.full_name || "",
+      operator_email: op?.email || "",
       state: centre.state || "",
       lga: centre.lga || "",
       address: centre.address || "",
@@ -210,10 +233,23 @@ export default function NdcCentresPage() {
     setSaving(true);
     setErrorMessage("");
     try {
+      // Turn the typed operator email into a standalone NDC login (no member
+      // account involved). Reusing an existing email is safe/idempotent.
+      const operatorEmail = form.operator_email.trim().toLowerCase();
+      let operatorId: string | null = editing?.operator_id ?? null;
+      if (operatorEmail) {
+        const { data: createdId, error: opError } = await supabase.rpc("admin_create_ndc_operator", {
+          p_email: operatorEmail,
+          p_full_name: form.operator_name.trim() || null,
+        });
+        if (opError) throw opError;
+        operatorId = (createdId as string) || operatorId;
+      }
+
       const payload: Record<string, unknown> = {
         name,
         slug,
-        operator_id: form.operator_id === UNASSIGNED_OPERATOR ? null : form.operator_id,
+        operator_id: operatorId,
         state: form.state.trim() || null,
         lga: form.lga.trim() || null,
         address: form.address.trim() || null,
@@ -284,6 +320,7 @@ export default function NdcCentresPage() {
         Name: c.name,
         Slug: c.slug,
         Type: c.is_headquarters ? "Headquarters" : "Centre",
+        "Under HQ": c.headquarters_id ? centreNameById[c.headquarters_id] ?? "—" : "—",
         Operator: operator?.full_name || "—",
         "Operator Email": operator?.email || "—",
         State: c.state || "—",
@@ -351,6 +388,26 @@ export default function NdcCentresPage() {
         </div>
       </div>
 
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "Total centres", value: summary.total, cls: "border-border bg-muted/30 text-foreground" },
+          { label: "Headquarters", value: summary.hq, cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-500" },
+          { label: "Centres", value: summary.sub, cls: "border-sky-500/30 bg-sky-500/10 text-sky-500" },
+          {
+            label: "HQ needs operator",
+            value: summary.needsOperator,
+            cls: summary.needsOperator
+              ? "border-amber-500/30 bg-amber-500/10 text-amber-500"
+              : "border-border bg-muted/30 text-muted-foreground",
+          },
+        ].map((s) => (
+          <div key={s.label} className={cn("rounded-xl border px-4 py-3", s.cls)}>
+            <p className="text-2xl font-bold leading-none">{s.value}</p>
+            <p className="mt-1 text-[11px] font-medium">{s.label}</p>
+          </div>
+        ))}
+      </div>
+
       <div className="relative max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
         <Input
@@ -377,8 +434,7 @@ export default function NdcCentresPage() {
                 <TableHead className="px-4 py-3 font-medium">Centre</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Type</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Operator</TableHead>
-                <TableHead className="px-4 py-3 font-medium">State</TableHead>
-                <TableHead className="px-4 py-3 font-medium">LGA</TableHead>
+                <TableHead className="px-4 py-3 font-medium">Location</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Capacity</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Status</TableHead>
                 <TableHead className="px-4 py-3 text-right font-medium">Actions</TableHead>
@@ -396,22 +452,50 @@ export default function NdcCentresPage() {
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       {centre.is_headquarters ? (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
-                        >
-                          Headquarters
-                        </Badge>
+                        <>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
+                          >
+                            Headquarters
+                          </Badge>
+                          <div className="mt-1 text-[11px] text-muted-foreground">
+                            {childCountByHq[centre.id] || 0} centre{(childCountByHq[centre.id] || 0) === 1 ? "" : "s"} under it
+                          </div>
+                        </>
                       ) : (
-                        <span className="text-xs text-muted-foreground">Centre</span>
+                        <>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] bg-sky-500/10 text-sky-500 border-sky-500/30"
+                          >
+                            Centre
+                          </Badge>
+                          {centre.headquarters_id && (
+                            <div className="mt-1 text-[11px] text-muted-foreground">
+                              under {centreNameById[centre.headquarters_id] ?? "—"}
+                            </div>
+                          )}
+                        </>
                       )}
                     </TableCell>
                     <TableCell className="px-4 py-3">
-                      <div className="text-sm text-foreground">{operator?.full_name || "—"}</div>
-                      <div className="text-[11px] text-muted-foreground">{operator?.email || "Unassigned"}</div>
+                      {operator ? (
+                        <>
+                          <div className="text-sm text-foreground">{operator.full_name || "—"}</div>
+                          <div className="text-[11px] text-muted-foreground">{operator.email}</div>
+                        </>
+                      ) : centre.is_headquarters ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-500">
+                          <AlertTriangle className="h-3 w-3" /> Needs operator
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground">Unassigned</span>
+                      )}
                     </TableCell>
-                    <TableCell className="px-4 py-3 text-xs text-foreground">{centre.state || "—"}</TableCell>
-                    <TableCell className="px-4 py-3 text-xs text-foreground">{centre.lga || "—"}</TableCell>
+                    <TableCell className="px-4 py-3 text-xs text-foreground">
+                      {[centre.lga, centre.state].filter(Boolean).join(", ") || "—"}
+                    </TableCell>
                     <TableCell className="px-4 py-3 font-mono text-xs text-foreground">
                       {centre.capacity ?? "—"}
                     </TableCell>
@@ -509,29 +593,38 @@ export default function NdcCentresPage() {
               )}
             </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="ndc-operator" className="text-xs">
-                Operator
+            <div className="space-y-1.5">
+              <Label htmlFor="ndc-operator-name" className="text-xs">
+                Operator name
               </Label>
-              <Select
-                value={form.operator_id}
-                onValueChange={(v) => setForm((f) => ({ ...f, operator_id: v }))}
-              >
-                <SelectTrigger id="ndc-operator" className="h-9 text-xs">
-                  <SelectValue placeholder="Unassigned" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={UNASSIGNED_OPERATOR} className="text-xs">
-                    — Unassigned —
-                  </SelectItem>
-                  {operators.map((op) => (
-                    <SelectItem key={op.id} value={op.id} className="text-xs">
-                      {op.full_name || op.email || op.id}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Input
+                id="ndc-operator-name"
+                value={form.operator_name}
+                onChange={(e) => setForm((f) => ({ ...f, operator_name: e.target.value }))}
+                placeholder="e.g. Musa Ibrahim"
+                className="text-xs"
+              />
             </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="ndc-operator-email" className="text-xs">
+                Operator email
+              </Label>
+              <Input
+                id="ndc-operator-email"
+                type="email"
+                value={form.operator_email}
+                onChange={(e) => setForm((f) => ({ ...f, operator_email: e.target.value }))}
+                placeholder="operator@example.com"
+                className="text-xs"
+              />
+            </div>
+
+            <p className="text-[10px] text-muted-foreground sm:col-span-2">
+              The operator signs in with this email and the default password{" "}
+              <span className="font-mono font-semibold text-foreground">1234567890</span>. No member
+              account or invite email is needed.
+            </p>
 
             <div className="space-y-1.5">
               <Label htmlFor="ndc-state" className="text-xs">
