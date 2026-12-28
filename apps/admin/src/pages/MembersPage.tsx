@@ -33,9 +33,10 @@ import { exportToExcel } from "@shared/excelExport";
 import { formatWATDateTime, formatWATDate } from "@/lib/dateTimeFormat";
 import { supabase } from "@/lib/supabaseClient";
 import { adminApiClient } from "@/lib/apiClient";
+import { parseUserRole } from "@shared";
 
 export default function MembersPage() {
-  const { isReadOnly, isSuperDeveloper } = useAdminAuth();
+  const { isReadOnly, isSuperDeveloper, allowedAssignableRoles } = useAdminAuth();
   const { members, loading, refetch } = useAdminMembers();
   const { tier, setTier } = useAdminTierFilter();
   const tierFilter: DataTierFilter = tier;
@@ -225,6 +226,18 @@ export default function MembersPage() {
       return;
     }
     if (selectedMembers.length === 0) return;
+    if (!isSuperDeveloper) {
+      // A normal admin may only change people whose current role they could
+      // have given themselves (members and Marketplace Staff).
+      const blocked = selectedMembers.filter((m) => !allowedAssignableRoles.includes(parseUserRole(m.role)));
+      if (blocked.length > 0) {
+        flash(
+          setErrorMessage,
+          `You can't change the role of ${blocked.length} selected account(s) (for example admins or reviewers). Unselect them and try again.`
+        );
+        return;
+      }
+    }
 
     setMassLoading(true);
     setErrorMessage("");

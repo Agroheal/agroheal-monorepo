@@ -63,8 +63,9 @@ function formatDate(value: string): string {
 }
 
 export default function MarketplaceProductsPage() {
-  const { isAdmin, isSuperDeveloper } = useAdminAuth();
-  const canManage = isAdmin || isSuperDeveloper;
+  const { canManageMarketplace } = useAdminAuth();
+  // Admins and Marketplace Staff can review prices and activate/archive products.
+  const canManage = canManageMarketplace;
 
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
   const [stallNameMap, setStallNameMap] = useState<Record<string, string>>({});
@@ -141,7 +142,7 @@ export default function MarketplaceProductsPage() {
 
   const updateStatus = async (product: MarketplaceProduct, status: MarketplaceProductStatus) => {
     if (!canManage) {
-      flash(setErrorMessage, "Only platform admins can moderate marketplace products.");
+      flash(setErrorMessage, "Only admins or Marketplace Staff can moderate marketplace products.");
       return;
     }
     setBusyId(product.id);
