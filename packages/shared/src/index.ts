@@ -6,4 +6,6 @@ export * from "./faqData";
 export * from "./nigeriaLocations";
 export * from "./cutover";
 export * from "./marketplace";
+export * from "./browserCookieStorage";
+export * from "./consoleAccess";
 export * from "./coreDrivers";

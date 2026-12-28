@@ -10,6 +10,7 @@ import {
   canCreateRoles,
   getAllowedAssignableRoles,
   isMarketplaceStaff as isMarketplaceStaffRole,
+  isNdcStaff as isNdcStaffRole,
 } from "@shared";
 
 export interface AdminCustomPermissions {
@@ -27,6 +28,7 @@ export interface AdminProfile {
   full_name: string;
   role: string;
   custom_permissions?: AdminCustomPermissions;
+  has_greencard?: boolean;
 }
 
 /**
@@ -37,7 +39,7 @@ export interface AdminProfile {
 export async function fetchAdminProfile(userId: string) {
   const { data, error } = await supabase
     .from("profiles")
-    .select("role, full_name, custom_permissions")
+    .select("role, full_name, custom_permissions, has_greencard")
     .eq("id", userId)
     .maybeSingle();
 
@@ -70,6 +72,7 @@ export const useAdminAuth = () => {
         full_name: data?.full_name || currentSession.user.email || "Admin",
         role: data?.role || "user",
         custom_permissions: (data?.custom_permissions as AdminCustomPermissions) || {},
+        has_greencard: Boolean(data?.has_greencard),
       });
     };
 
@@ -137,11 +140,18 @@ export const useAdminAuth = () => {
   const canManageMarketplace = isAdmin || isSuperDeveloper || isMarketplaceStaff;
   // Margins and cancelling orders (money moves): admins only.
   const canManageMarketplaceMoney = isAdmin || isSuperDeveloper;
+  const isNdcStaff = isNdcStaffRole(profile?.role);
+  // NDC centres + applications. Admins + NDC Staff (kept separate from Marketplace Staff).
+  const canManageNdc = isAdmin || isSuperDeveloper || isNdcStaff;
+  // Whether this staff account also holds member data (owns a Green Card),
+  // used to decide if a "Member Dashboard" switch should appear.
+  const hasGreenCard = Boolean(profile?.has_greencard);
 
   return {
     session,
     profile,
     loading,
+    hasGreenCard,
     isAdmin,
     isSuperDeveloper,
     isEstherBola,
@@ -160,6 +170,8 @@ export const useAdminAuth = () => {
     isMarketplaceStaff,
     canManageMarketplace,
     canManageMarketplaceMoney,
+    isNdcStaff,
+    canManageNdc,
   };
 };
 

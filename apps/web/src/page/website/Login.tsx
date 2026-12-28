@@ -12,6 +12,8 @@ import AuthSidebar from "@/components/webComponents/authSidebar";
 import * as Sentry from "@sentry/react";
 import { getSignupUrl } from "@/lib/referralManager";
 import { AgrohealImages } from "@/constant/Image";
+import { canAccessAdminPortal, isNdcOperator } from "@shared";
+import { ADMIN_CONSOLE_URL } from "@/config/Index";
 
 const Login = () => {
   const navigate = useNavigate();
@@ -24,12 +26,34 @@ const Login = () => {
   const [emailNotConfirmed, setEmailNotConfirmed] = useState<boolean>(false);
   const [resending, setResending] = useState<boolean>(false);
 
+  // One login, many consoles. Staff land in the admin console, operators in
+  // the NDC console, everyone else in the member dashboard (or ?redirect=).
+  const routeAfterSignIn = async (userId: string) => {
+    const { data } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", userId)
+      .maybeSingle();
+    const role = data?.role ?? null;
+
+    if (canAccessAdminPortal(role)) {
+      window.location.href = ADMIN_CONSOLE_URL;
+      return;
+    }
+    if (isNdcOperator(role)) {
+      navigate("/ndc", { replace: true });
+      return;
+    }
+    navigate(redirectUrl, { replace: true });
+  };
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
-        navigate(redirectUrl, { replace: true });
+        routeAfterSignIn(session.user.id);
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate, redirectUrl]);
 
   const handleResendFromLogin = async () => {
@@ -74,7 +98,7 @@ const Login = () => {
     e.preventDefault();
     setLoading(true);
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
@@ -117,8 +141,13 @@ const Login = () => {
       });
     Sentry.metrics.count("login_completed", 1);
     notify();
+    const userId = data?.user?.id;
     setTimeout(() => {
-      navigate(redirectUrl);
+      if (userId) {
+        routeAfterSignIn(userId);
+      } else {
+        navigate(redirectUrl);
+      }
     }, 1200);
   };
 

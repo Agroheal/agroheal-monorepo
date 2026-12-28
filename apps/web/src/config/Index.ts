@@ -34,3 +34,28 @@ export const API_BASE_URL = `${SERVER_API_URL.replace(/\/+$/, "")}/api/v1`;
 // spinner. Flip to true to re-enable the Nomba option everywhere at once.
 export const NOMBA_ENABLED = false;
 
+// Console switch targets ("one login, many consoles"). Env override wins;
+// otherwise derive from the current host so the switch works in production
+// without extra config (member site → admin.agroheal.solutions, etc.).
+function resolveConsoleUrl(
+  configured: string | undefined,
+  devPort: string,
+  prefix: string,
+  fallback: string,
+): string {
+  if (configured) return configured;
+  if (typeof window === "undefined") return fallback;
+  const { protocol, hostname } = window.location;
+  if (hostname === "localhost" || hostname === "127.0.0.1") {
+    return `${protocol}//localhost:${devPort}`;
+  }
+  return `${protocol}//${prefix}.${hostname.replace(/^(www|my|admin|market)\./, "")}`;
+}
+
+export const ADMIN_CONSOLE_URL = resolveConsoleUrl(
+  import.meta.env.VITE_ADMIN_URL as string | undefined,
+  "5175",
+  "admin",
+  "https://admin.agroheal.solutions",
+);
+

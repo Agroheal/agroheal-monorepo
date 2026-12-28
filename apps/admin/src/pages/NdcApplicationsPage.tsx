@@ -57,8 +57,8 @@ function formatDate(value: string | null): string {
 }
 
 export default function NdcApplicationsPage() {
-  const { isAdmin, isSuperDeveloper, profile } = useAdminAuth();
-  const canManage = isAdmin || isSuperDeveloper;
+  const { canManageNdc, profile } = useAdminAuth();
+  const canManage = canManageNdc;
 
   // A headquarters operator (the member an admin linked to a HQ centre) may
   // review applications submitted under that headquarters. This mirrors the
@@ -370,7 +370,7 @@ export default function NdcApplicationsPage() {
                               size="sm"
                               variant="outline"
                               disabled={!canReview(app)}
-                              title={!canReview(app) ? "Only this headquarters' operator or a platform admin can review" : undefined}
+                              title={!canReview(app) ? "Only this headquarters' operator or NDC staff can review" : undefined}
                               onClick={() => review(app, "approved")}
                               className="h-7 px-2 text-[11px] gap-1 border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
                             >
@@ -381,7 +381,7 @@ export default function NdcApplicationsPage() {
                               size="sm"
                               variant="outline"
                               disabled={!canReview(app)}
-                              title={!canReview(app) ? "Only this headquarters' operator or a platform admin can review" : undefined}
+                              title={!canReview(app) ? "Only this headquarters' operator or NDC staff can review" : undefined}
                               onClick={() => review(app, "rejected")}
                               className="h-7 px-2 text-[11px] gap-1 border-destructive/30 text-destructive hover:bg-destructive/10"
                             >

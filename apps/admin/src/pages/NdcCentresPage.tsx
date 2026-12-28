@@ -46,8 +46,6 @@ import { exportToExcel } from "@shared";
 import type { NdcCentre, NdcStatus } from "@shared";
 import { cn } from "@/lib/utils";
 
-const UNASSIGNED_OPERATOR = "none";
-
 interface OperatorOption {
   id: string;
   full_name: string | null;
@@ -56,7 +54,8 @@ interface OperatorOption {
 
 interface CentreFormState {
   name: string;
-  operator_id: string;
+  operator_name: string;
+  operator_email: string;
   state: string;
   lga: string;
   address: string;
@@ -67,7 +66,8 @@ interface CentreFormState {
 
 const EMPTY_FORM: CentreFormState = {
   name: "",
-  operator_id: UNASSIGNED_OPERATOR,
+  operator_name: "",
+  operator_email: "",
   state: "",
   lga: "",
   address: "",
@@ -94,12 +94,11 @@ function formatDate(value: string): string {
 }
 
 export default function NdcCentresPage() {
-  const { isAdmin, isSuperDeveloper } = useAdminAuth();
-  const canManage = isAdmin || isSuperDeveloper;
+  const { canManageNdc } = useAdminAuth();
+  const canManage = canManageNdc;
 
   const [centres, setCentres] = useState<NdcCentre[]>([]);
   const [operatorMap, setOperatorMap] = useState<Record<string, OperatorOption>>({});
-  const [operators, setOperators] = useState<OperatorOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -129,19 +128,17 @@ export default function NdcCentresPage() {
       setCentres(rows);
 
       const operatorIds = Array.from(new Set(rows.map((c) => c.operator_id).filter(Boolean))) as string[];
-      const { data: profs, error: profErr } = await supabase
-        .from("profiles")
-        .select("id, full_name, email")
-        .order("full_name", { ascending: true });
-      if (profErr) throw profErr;
-
-      const allOperators = (profs || []) as OperatorOption[];
-      setOperators(allOperators);
-
       const map: Record<string, OperatorOption> = {};
-      allOperators.forEach((p) => {
-        if (operatorIds.includes(p.id)) map[p.id] = p;
-      });
+      if (operatorIds.length > 0) {
+        const { data: profs, error: profErr } = await supabase
+          .from("profiles")
+          .select("id, full_name, email")
+          .in("id", operatorIds);
+        if (profErr) throw profErr;
+        ((profs || []) as OperatorOption[]).forEach((p) => {
+          map[p.id] = p;
+        });
+      }
       setOperatorMap(map);
     } catch (err) {
       flash(setErrorMessage, (err as Error).message || "Failed to load NDC centres.");
@@ -201,10 +198,12 @@ export default function NdcCentresPage() {
   };
 
   const openEdit = (centre: NdcCentre) => {
+    const op = centre.operator_id ? operatorMap[centre.operator_id] : undefined;
     setEditing(centre);
     setForm({
       name: centre.name || "",
-      operator_id: centre.operator_id || UNASSIGNED_OPERATOR,
+      operator_name: op?.full_name || "",
+      operator_email: op?.email || "",
       state: centre.state || "",
       lga: centre.lga || "",
       address: centre.address || "",
@@ -234,10 +233,23 @@ export default function NdcCentresPage() {
     setSaving(true);
     setErrorMessage("");
     try {
+      // Turn the typed operator email into a standalone NDC login (no member
+      // account involved). Reusing an existing email is safe/idempotent.
+      const operatorEmail = form.operator_email.trim().toLowerCase();
+      let operatorId: string | null = editing?.operator_id ?? null;
+      if (operatorEmail) {
+        const { data: createdId, error: opError } = await supabase.rpc("admin_create_ndc_operator", {
+          p_email: operatorEmail,
+          p_full_name: form.operator_name.trim() || null,
+        });
+        if (opError) throw opError;
+        operatorId = (createdId as string) || operatorId;
+      }
+
       const payload: Record<string, unknown> = {
         name,
         slug,
-        operator_id: form.operator_id === UNASSIGNED_OPERATOR ? null : form.operator_id,
+        operator_id: operatorId,
         state: form.state.trim() || null,
         lga: form.lga.trim() || null,
         address: form.address.trim() || null,
@@ -581,29 +593,38 @@ export default function NdcCentresPage() {
               )}
             </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="ndc-operator" className="text-xs">
-                Operator
+            <div className="space-y-1.5">
+              <Label htmlFor="ndc-operator-name" className="text-xs">
+                Operator name
               </Label>
-              <Select
-                value={form.operator_id}
-                onValueChange={(v) => setForm((f) => ({ ...f, operator_id: v }))}
-              >
-                <SelectTrigger id="ndc-operator" className="h-9 text-xs">
-                  <SelectValue placeholder="Unassigned" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={UNASSIGNED_OPERATOR} className="text-xs">
-                    — Unassigned —
-                  </SelectItem>
-                  {operators.map((op) => (
-                    <SelectItem key={op.id} value={op.id} className="text-xs">
-                      {op.full_name || op.email || op.id}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Input
+                id="ndc-operator-name"
+                value={form.operator_name}
+                onChange={(e) => setForm((f) => ({ ...f, operator_name: e.target.value }))}
+                placeholder="e.g. Musa Ibrahim"
+                className="text-xs"
+              />
             </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="ndc-operator-email" className="text-xs">
+                Operator email
+              </Label>
+              <Input
+                id="ndc-operator-email"
+                type="email"
+                value={form.operator_email}
+                onChange={(e) => setForm((f) => ({ ...f, operator_email: e.target.value }))}
+                placeholder="operator@example.com"
+                className="text-xs"
+              />
+            </div>
+
+            <p className="text-[10px] text-muted-foreground sm:col-span-2">
+              The operator signs in with this email and the default password{" "}
+              <span className="font-mono font-semibold text-foreground">1234567890</span>. No member
+              account or invite email is needed.
+            </p>
 
             <div className="space-y-1.5">
               <Label htmlFor="ndc-state" className="text-xs">

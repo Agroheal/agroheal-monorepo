@@ -51,6 +51,8 @@ export function MassAssignRoleDialog({
         return { value: "support", label: "Support Specialist" };
       case "marketplace_staff":
         return { value: "marketplace_staff", label: "Marketplace Staff" };
+      case "ndc_staff":
+        return { value: "ndc_staff", label: "NDC Staff" };
       case "user":
       default:
         return { value: "member", label: "Standard Member" };
