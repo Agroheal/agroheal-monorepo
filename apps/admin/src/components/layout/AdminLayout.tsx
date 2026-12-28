@@ -1,4 +1,4 @@
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import {
   LayoutDashboard,
@@ -42,7 +42,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { supabase } from "@/lib/supabaseClient";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { AdminTierToggle } from "@/components/admin/AdminTierToggle";
-import { getAccessibleConsoles } from "@shared";
+import { getAccessibleConsoles, getRoleTitle } from "@shared";
 
 interface NavItem {
   label: string;
@@ -135,7 +135,7 @@ const NDC_STAFF_HOME = "/ndc/centres";
 // "One login, many consoles": the switch back to the member dashboard. Env
 // override wins; otherwise derive from the current host so it works in
 // production with no extra config (admin.agroheal.solutions → www).
-function resolveMemberConsoleUrl(): string {
+export function resolveMemberConsoleUrl(): string {
   const configured = import.meta.env.VITE_MEMBER_URL as string | undefined;
   if (configured) return configured;
   if (typeof window === "undefined") return "https://www.agroheal.solutions";
@@ -166,15 +166,15 @@ function AdminSidebarInner({
   const { isMobile, openMobile, setOpenMobile } = useSidebar();
   const location = useLocation();
 
-  // One login, many consoles: a staff account that also holds member data
-  // (owns a Green Card) gets a switch back to the Member Dashboard.
+  // One login, many consoles: every staff account can switch back to the
+  // member dashboard.
   const memberConsoleUrl = resolveMemberConsoleUrl();
   const consoleKeys = getAccessibleConsoles({
     role: profile?.role,
     email: profile?.email,
-    hasMemberData: Boolean(profile?.has_greencard),
   }).map((c) => c.key);
   const showMemberSwitch = consoleKeys.includes("member");
+  const roleTitle = getRoleTitle(profile?.role);
 
   // Automatically close mobile drawer when navigating
   useEffect(() => {
@@ -194,7 +194,7 @@ function AdminSidebarInner({
               </div>
               <div className="flex flex-col leading-tight group-data-[collapsible=icon]:hidden">
                 <span className="text-sm font-semibold text-foreground">Agroheal</span>
-                <span className="text-xs text-muted-foreground">Admin Console</span>
+                <span className="text-xs font-medium text-primary">{roleTitle}</span>
               </div>
             </div>
             {/* Dedicated accessible touch-friendly Close button on mobile */}
@@ -284,6 +284,9 @@ function AdminSidebarInner({
             )}
             <AdminTierToggle />
             <div className="flex items-center gap-2 pl-2 border-l border-border/60">
+              <span className="hidden rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary lg:inline">
+                {roleTitle}
+              </span>
               <span className="hidden text-sm text-muted-foreground lg:inline">{profile?.full_name}</span>
               <Avatar className="h-7 w-7">
                 <AvatarFallback className="bg-primary/15 text-xs text-primary">{initials}</AvatarFallback>
@@ -302,7 +305,6 @@ function AdminSidebarInner({
 
 export default function AdminLayout() {
   const { profile, isSupport, isCoordinator, hasTreasuryAccess, isSuperDeveloper, isMarketplaceStaff, isNdcStaff } = useAdminAuth();
-  const navigate = useNavigate();
   const location = useLocation();
 
   // Marketplace Staff may only use the Marketplace pages. Any other page
@@ -315,7 +317,8 @@ export default function AdminLayout() {
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
-    navigate("/signin", { replace: true });
+    // No dedicated admin login page: send staff back to the unified member login.
+    window.location.replace(`${resolveMemberConsoleUrl()}/login`);
   };
 
   const isSuperAdmin =

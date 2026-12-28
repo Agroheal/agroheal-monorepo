@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/dialog";
 import { exportToExcel } from "@shared";
 import type { NdcCentre, NdcStatus } from "@shared";
+import { resolveMemberConsoleUrl } from "@/components/layout/AdminLayout";
 import { cn } from "@/lib/utils";
 
 interface OperatorOption {
@@ -244,6 +245,20 @@ export default function NdcCentresPage() {
         });
         if (opError) throw opError;
         operatorId = (createdId as string) || operatorId;
+
+        // Email the operator so they know the account exists and can set their
+        // own password. Skip if the operator email did not change on an edit.
+        const previousEmail = editing?.operator_id
+          ? operatorMap[editing.operator_id]?.email?.toLowerCase() ?? null
+          : null;
+        if (operatorEmail !== previousEmail) {
+          const { error: mailError } = await supabase.auth.resetPasswordForEmail(operatorEmail, {
+            redirectTo: `${resolveMemberConsoleUrl()}/reset-password`,
+          });
+          if (mailError) {
+            console.warn("[NDC] Operator welcome email could not be sent:", mailError.message);
+          }
+        }
       }
 
       const payload: Record<string, unknown> = {
@@ -621,9 +636,10 @@ export default function NdcCentresPage() {
             </div>
 
             <p className="text-[10px] text-muted-foreground sm:col-span-2">
-              The operator signs in with this email and the default password{" "}
-              <span className="font-mono font-semibold text-foreground">1234567890</span>. No member
-              account or invite email is needed.
+              The operator is emailed a link to set their password (they can also sign in with the
+              default password{" "}
+              <span className="font-mono font-semibold text-foreground">1234567890</span>). No member
+              account is involved.
             </p>
 
             <div className="space-y-1.5">

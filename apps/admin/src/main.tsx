@@ -11,9 +11,8 @@ window.addEventListener("vite:preloadError", (event) => {
 });
 
 import AdminLayout from "@/components/layout/AdminLayout";
-import AdminProtectedRoute from "@/routes/AdminProtectedRoute";
+import AdminProtectedRoute, { AdminSignInRedirect } from "@/routes/AdminProtectedRoute";
 import AdminError from "@/routes/AdminError";
-import LoginPage from "@/pages/LoginPage";
 import DashboardPage from "@/pages/DashboardPage";
 import MembersPage from "@/pages/MembersPage";
 import PaymentsPage from "@/pages/PaymentsPage";
@@ -38,7 +37,7 @@ import CustomerSupportPage from "@/pages/CustomerSupportPage";
 import { AdminTierProvider } from "@/context/AdminTierContext";
 
 const router = createBrowserRouter([
-  { path: "/signin", element: <LoginPage /> },
+  { path: "/signin", element: <AdminSignInRedirect /> },
   {
     element: <AdminProtectedRoute />,
     errorElement: <AdminError />,

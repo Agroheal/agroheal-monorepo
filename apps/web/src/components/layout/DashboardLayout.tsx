@@ -766,10 +766,9 @@ const DashboardLayout = () => {
     () =>
       getAccessibleConsoles({
         role,
-        hasMemberData: hasGreenCard,
         isNdcOperator: mktRoles.isNdcOperator,
       }).map((c) => c.key),
-    [role, hasGreenCard, mktRoles.isNdcOperator],
+    [role, mktRoles.isNdcOperator],
   );
   const showAdminSwitch = consoleKeys.includes("admin");
   const showNdcSwitch = consoleKeys.includes("ndc");

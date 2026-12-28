@@ -14,6 +14,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabaseClient";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { getRoleTitle } from "@shared";
 import { NdcProvider, useNdc } from "./NdcContext";
 
 interface TabDef {
@@ -93,6 +94,9 @@ const NdcChrome = () => {
 
           <div className="flex-1" />
 
+          <Badge className="whitespace-nowrap border-emerald-500/40 bg-emerald-500/10 text-emerald-700" variant="outline">
+            {getRoleTitle(profile?.role)}
+          </Badge>
           <span className="hidden text-sm text-slate-500 md:block">{profile?.full_name ?? profile?.email}</span>
           <Link
             to="/dashboard"
