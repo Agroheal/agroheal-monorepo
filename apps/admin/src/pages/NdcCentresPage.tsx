@@ -8,6 +8,7 @@ import {
   Plus,
   Pencil,
   Trash2,
+  AlertTriangle,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -170,6 +171,29 @@ export default function NdcCentresPage() {
     });
   }, [centres, search, operatorMap]);
 
+  const centreNameById = useMemo(
+    () => Object.fromEntries(centres.map((c) => [c.id, c.name])) as Record<string, string>,
+    [centres],
+  );
+
+  const childCountByHq = useMemo(() => {
+    const map: Record<string, number> = {};
+    centres.forEach((c) => {
+      if (c.headquarters_id) map[c.headquarters_id] = (map[c.headquarters_id] || 0) + 1;
+    });
+    return map;
+  }, [centres]);
+
+  const summary = useMemo(
+    () => ({
+      total: centres.length,
+      hq: centres.filter((c) => c.is_headquarters).length,
+      sub: centres.filter((c) => !c.is_headquarters).length,
+      needsOperator: centres.filter((c) => c.is_headquarters && !c.operator_id).length,
+    }),
+    [centres],
+  );
+
   const openCreate = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
@@ -284,6 +308,7 @@ export default function NdcCentresPage() {
         Name: c.name,
         Slug: c.slug,
         Type: c.is_headquarters ? "Headquarters" : "Centre",
+        "Under HQ": c.headquarters_id ? centreNameById[c.headquarters_id] ?? "—" : "—",
         Operator: operator?.full_name || "—",
         "Operator Email": operator?.email || "—",
         State: c.state || "—",
@@ -351,6 +376,26 @@ export default function NdcCentresPage() {
         </div>
       </div>
 
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "Total centres", value: summary.total, cls: "border-border bg-muted/30 text-foreground" },
+          { label: "Headquarters", value: summary.hq, cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-500" },
+          { label: "Centres", value: summary.sub, cls: "border-sky-500/30 bg-sky-500/10 text-sky-500" },
+          {
+            label: "HQ needs operator",
+            value: summary.needsOperator,
+            cls: summary.needsOperator
+              ? "border-amber-500/30 bg-amber-500/10 text-amber-500"
+              : "border-border bg-muted/30 text-muted-foreground",
+          },
+        ].map((s) => (
+          <div key={s.label} className={cn("rounded-xl border px-4 py-3", s.cls)}>
+            <p className="text-2xl font-bold leading-none">{s.value}</p>
+            <p className="mt-1 text-[11px] font-medium">{s.label}</p>
+          </div>
+        ))}
+      </div>
+
       <div className="relative max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
         <Input
@@ -377,8 +422,7 @@ export default function NdcCentresPage() {
                 <TableHead className="px-4 py-3 font-medium">Centre</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Type</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Operator</TableHead>
-                <TableHead className="px-4 py-3 font-medium">State</TableHead>
-                <TableHead className="px-4 py-3 font-medium">LGA</TableHead>
+                <TableHead className="px-4 py-3 font-medium">Location</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Capacity</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Status</TableHead>
                 <TableHead className="px-4 py-3 text-right font-medium">Actions</TableHead>
@@ -396,22 +440,50 @@ export default function NdcCentresPage() {
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       {centre.is_headquarters ? (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
-                        >
-                          Headquarters
-                        </Badge>
+                        <>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
+                          >
+                            Headquarters
+                          </Badge>
+                          <div className="mt-1 text-[11px] text-muted-foreground">
+                            {childCountByHq[centre.id] || 0} centre{(childCountByHq[centre.id] || 0) === 1 ? "" : "s"} under it
+                          </div>
+                        </>
                       ) : (
-                        <span className="text-xs text-muted-foreground">Centre</span>
+                        <>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] bg-sky-500/10 text-sky-500 border-sky-500/30"
+                          >
+                            Centre
+                          </Badge>
+                          {centre.headquarters_id && (
+                            <div className="mt-1 text-[11px] text-muted-foreground">
+                              under {centreNameById[centre.headquarters_id] ?? "—"}
+                            </div>
+                          )}
+                        </>
                       )}
                     </TableCell>
                     <TableCell className="px-4 py-3">
-                      <div className="text-sm text-foreground">{operator?.full_name || "—"}</div>
-                      <div className="text-[11px] text-muted-foreground">{operator?.email || "Unassigned"}</div>
+                      {operator ? (
+                        <>
+                          <div className="text-sm text-foreground">{operator.full_name || "—"}</div>
+                          <div className="text-[11px] text-muted-foreground">{operator.email}</div>
+                        </>
+                      ) : centre.is_headquarters ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-500">
+                          <AlertTriangle className="h-3 w-3" /> Needs operator
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground">Unassigned</span>
+                      )}
                     </TableCell>
-                    <TableCell className="px-4 py-3 text-xs text-foreground">{centre.state || "—"}</TableCell>
-                    <TableCell className="px-4 py-3 text-xs text-foreground">{centre.lga || "—"}</TableCell>
+                    <TableCell className="px-4 py-3 text-xs text-foreground">
+                      {[centre.lga, centre.state].filter(Boolean).join(", ") || "—"}
+                    </TableCell>
                     <TableCell className="px-4 py-3 font-mono text-xs text-foreground">
                       {centre.capacity ?? "—"}
                     </TableCell>
