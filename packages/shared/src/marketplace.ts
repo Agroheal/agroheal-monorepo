@@ -196,6 +196,8 @@ export interface MarketplaceOrder {
   /** What the supplier receives (agreed supplier price x quantity). */
   supplier_total: number;
   ndc_inspected_at: string | null;
+  /** When the NDC entered the delivery fee. The balance is only payable after this. */
+  delivery_fee_set_at: string | null;
   rejection_reason: string | null;
   replacement_status: ReplacementStatus | null;
   /** Deadline for the balance (48h after the NDC accepted the goods). */
@@ -265,9 +267,29 @@ export interface MarketplaceOrderEvent {
   created_at: string;
 }
 
-/** Amount the buyer must pay now: balance + whatever deposit was forfeited. */
-export function getBalanceDue(order: Pick<MarketplaceOrder, "total" | "escrow_upfront" | "forfeited_amount">): number {
-  return round2(Number(order.total) - Number(order.escrow_upfront) + Number(order.forfeited_amount || 0));
+/**
+ * Amount the buyer must pay now: the balance (total minus the deposit), plus
+ * whatever deposit was forfeited for late payment, plus the NDC's delivery fee.
+ */
+export function getBalanceDue(
+  order: Pick<MarketplaceOrder, "total" | "escrow_upfront" | "forfeited_amount" | "delivery_fee">,
+): number {
+  return round2(
+    Number(order.total) -
+      Number(order.escrow_upfront) +
+      Number(order.forfeited_amount || 0) +
+      Number(order.delivery_fee || 0),
+  );
+}
+
+/**
+ * The balance can only be paid once the NDC has accepted the goods AND entered
+ * the delivery fee. Until the fee is set the buyer's payment stays locked.
+ */
+export function isBalancePayable(
+  order: Pick<MarketplaceOrder, "status" | "delivery_fee_set_at">,
+): boolean {
+  return order.status === "delivered" && order.delivery_fee_set_at != null;
 }
 
 /** Plain-language status for buyers, vendors and NDC operators. */

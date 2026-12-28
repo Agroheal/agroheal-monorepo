@@ -13,7 +13,7 @@ import {
 } from "@/store/useMarketplaceStore";
 import { OrderCard, MoneyRow, formatDateTime } from "@/components/marketplace/OrderDetails";
 import { formatNaira } from "@shared/businessRules";
-import { getBalanceDue } from "@shared";
+import { getBalanceDue, isBalancePayable } from "@shared";
 
 // Grouped by what the buyer has to do, not by raw status.
 const FILTERS: { value: string; label: string; match: (o: MarketplaceOrderWithItems) => boolean }[] = [
@@ -180,6 +180,7 @@ export default function MarketplaceOrders() {
                   {Number(o.forfeited_amount) > 0 && (
                     <MoneyRow label="Deposit deducted" value={-Number(o.forfeited_amount)} />
                   )}
+                  {Number(o.delivery_fee) > 0 && <MoneyRow label="Delivery fee" value={o.delivery_fee} />}
                   {o.status === "completed" && <MoneyRow label="Balance paid" value={o.balance_paid} />}
                 </div>
 
@@ -190,11 +191,30 @@ export default function MarketplaceOrders() {
                   </p>
                 )}
 
-                {o.status === "delivered" && (
-                  <div className={`rounded-xl p-3 text-sm ${late ? "bg-red-50 text-red-900" : "bg-violet-50 text-violet-900"}`}>
-                    <p>
-                      The NDC has checked your goods. Pay <strong>{formatNaira(due)}</strong>{" "}
-                      {late ? "now — your deposit is being deducted daily." : `by ${formatDateTime(o.balance_due_at)}.`}
+                {o.status === "delivered" && !isBalancePayable(o) && (
+                  <p className="rounded-xl bg-gray-50 p-3 text-sm text-gray-600">
+                    The NDC is checking your goods. Your remaining payment will unlock once the NDC has added the
+                    delivery fee.
+                  </p>
+                )}
+
+                {o.status === "delivered" && isBalancePayable(o) && (
+                  <div className={`rounded-xl border p-3 text-sm ${late ? "border-red-200 bg-red-50" : "border-violet-200 bg-violet-50"}`}>
+                    <p className={`font-semibold ${late ? "text-red-900" : "text-violet-900"}`}>
+                      Complete your remaining payment
+                    </p>
+                    <div className="mt-2 space-y-1">
+                      <MoneyRow label="Balance" value={Number(o.total) - Number(o.escrow_upfront)} />
+                      <MoneyRow label="Delivery fee" value={Number(o.delivery_fee) || 0} />
+                      {Number(o.forfeited_amount) > 0 && (
+                        <MoneyRow label="Deposit deducted" value={-Number(o.forfeited_amount)} />
+                      )}
+                      <MoneyRow label="Amount to pay" value={due} strong />
+                    </div>
+                    <p className={`mt-2 ${late ? "text-red-800" : "text-violet-800"}`}>
+                      {late
+                        ? "Your deposit is being deducted daily until this is paid."
+                        : `Pay by ${formatDateTime(o.balance_due_at)}.`}
                     </p>
                     <Button
                       size="sm"

@@ -867,11 +867,14 @@ export const apiClient = {
       marketplaceRpc("marketplace_vendor_replacement", { p_order_id: orderId, p_offer: offer }),
 
     // ── NDC operator (or admin) ──────────────────────────────────────────────
-    ndcInspect: async (orderId: string, accept: boolean, note?: string) =>
+    // Accepting a delivery also sets the delivery fee; the fee is required before
+    // the buyer's balance becomes payable.
+    ndcInspect: async (orderId: string, accept: boolean, note?: string, deliveryFee?: number) =>
       marketplaceRpc("marketplace_ndc_inspect", {
         p_order_id: orderId,
         p_accept: accept,
         p_note: note ?? null,
+        p_delivery_fee: accept ? deliveryFee ?? null : null,
       }),
 
     // Applies the time rules (late deductions, expired checkouts). Takes no
