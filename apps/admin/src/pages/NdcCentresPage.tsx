@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { StatusBanner } from "@/components/admin/StatusBanner";
 import {
   Select,
@@ -60,6 +61,7 @@ interface CentreFormState {
   address: string;
   capacity: string;
   status: NdcStatus;
+  is_headquarters: boolean;
 }
 
 const EMPTY_FORM: CentreFormState = {
@@ -70,6 +72,7 @@ const EMPTY_FORM: CentreFormState = {
   address: "",
   capacity: "",
   status: "active",
+  is_headquarters: false,
 };
 
 function slugify(value: string): string {
@@ -183,6 +186,7 @@ export default function NdcCentresPage() {
       address: centre.address || "",
       capacity: centre.capacity === null || centre.capacity === undefined ? "" : String(centre.capacity),
       status: centre.status,
+      is_headquarters: Boolean(centre.is_headquarters),
     });
     setDialogOpen(true);
   };
@@ -215,6 +219,7 @@ export default function NdcCentresPage() {
         address: form.address.trim() || null,
         capacity: form.capacity.trim() ? Number(form.capacity) : null,
         status: form.status,
+        is_headquarters: form.is_headquarters,
       };
       if (editing?.id) payload.id = editing.id;
 
@@ -278,6 +283,7 @@ export default function NdcCentresPage() {
         "S/N": idx + 1,
         Name: c.name,
         Slug: c.slug,
+        Type: c.is_headquarters ? "Headquarters" : "Centre",
         Operator: operator?.full_name || "—",
         "Operator Email": operator?.email || "—",
         State: c.state || "—",
@@ -369,6 +375,7 @@ export default function NdcCentresPage() {
             <TableHeader className="bg-muted/40 text-xs uppercase text-muted-foreground">
               <TableRow>
                 <TableHead className="px-4 py-3 font-medium">Centre</TableHead>
+                <TableHead className="px-4 py-3 font-medium">Type</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Operator</TableHead>
                 <TableHead className="px-4 py-3 font-medium">State</TableHead>
                 <TableHead className="px-4 py-3 font-medium">LGA</TableHead>
@@ -386,6 +393,18 @@ export default function NdcCentresPage() {
                     <TableCell className="px-4 py-3">
                       <div className="font-medium text-foreground">{centre.name}</div>
                       <div className="text-[11px] text-muted-foreground font-mono">{centre.slug}</div>
+                    </TableCell>
+                    <TableCell className="px-4 py-3">
+                      {centre.is_headquarters ? (
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
+                        >
+                          Headquarters
+                        </Badge>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Centre</span>
+                      )}
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       <div className="text-sm text-foreground">{operator?.full_name || "—"}</div>
@@ -584,6 +603,22 @@ export default function NdcCentresPage() {
                   </SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2 sm:col-span-2">
+              <div>
+                <Label htmlFor="ndc-hq" className="text-xs font-medium">
+                  Headquarters
+                </Label>
+                <p className="text-[10px] text-muted-foreground">
+                  Members register under a headquarters, which approves them.
+                </p>
+              </div>
+              <Switch
+                id="ndc-hq"
+                checked={form.is_headquarters}
+                onCheckedChange={(v) => setForm((f) => ({ ...f, is_headquarters: v }))}
+              />
             </div>
           </div>
 

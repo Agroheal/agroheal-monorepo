@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, MessageCircle, Package, Phone, Warehouse, XCircle } from "lucide-react";
+import { Building2, CheckCircle2, MessageCircle, Package, Phone, Warehouse, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
 import apiClient from "@/lib/apiClient";
+import { supabase } from "@/lib/supabaseClient";
 import { showToast } from "@/components/ui/ToastComponent";
 import { useMarketplaceStore, type MarketplaceOrderWithItems } from "@/store/useMarketplaceStore";
 import { OrderCard, formatDateTime } from "@/components/marketplace/OrderDetails";
 import { formatNaira } from "@shared/businessRules";
-import { getBalanceDue, MARKETPLACE_BALANCE_WINDOW_HOURS } from "@shared";
+import { getBalanceDue, MARKETPLACE_BALANCE_WINDOW_HOURS, type NdcApplication } from "@shared";
 
 const FILTERS: { value: string; label: string; match: (o: MarketplaceOrderWithItems) => boolean }[] = [
   { value: "verify", label: "To verify", match: (o) => o.status === "paid" },
@@ -109,11 +110,79 @@ export default function NdcConsole() {
   const [filter, setFilter] = useState("verify");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [fees, setFees] = useState<Record<string, string>>({});
+  const [applications, setApplications] = useState<NdcApplication[]>([]);
+  const [appLabels, setAppLabels] = useState<Record<string, { applicant: string; hq: string }>>({});
+  const [appsBusy, setAppsBusy] = useState<string | null>(null);
   const userId = profile?.id;
 
+  const loadApplications = async () => {
+    const { data } = await supabase
+      .from("ndc_applications")
+      .select("*")
+      .eq("status", "pending")
+      .order("created_at", { ascending: true });
+    const rows = (data as NdcApplication[] | null) || [];
+    setApplications(rows);
+    if (!rows.length) {
+      setAppLabels({});
+      return;
+    }
+    const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id)));
+    const hqIds = Array.from(new Set(rows.map((r) => r.headquarters_id)));
+    const [profRes, hqRes] = await Promise.all([
+      supabase.from("profiles").select("id, full_name, email").in("id", applicantIds),
+      supabase.from("ndc_centres").select("id, name").in("id", hqIds),
+    ]);
+    const pMap = Object.fromEntries(
+      ((profRes.data as { id: string; full_name: string | null; email: string | null }[] | null) || []).map(
+        (p) => [p.id, p.full_name || p.email || "Member"],
+      ),
+    );
+    const hMap = Object.fromEntries(
+      ((hqRes.data as { id: string; name: string }[] | null) || []).map((h) => [h.id, h.name]),
+    );
+    setAppLabels(
+      Object.fromEntries(
+        rows.map((r) => [r.id, { applicant: pMap[r.applicant_id] ?? "Member", hq: hMap[r.headquarters_id] ?? "—" }]),
+      ),
+    );
+  };
+
   useEffect(() => {
-    if (userId) fetchNdcOrders(userId);
+    if (userId) {
+      fetchNdcOrders(userId);
+      loadApplications();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, fetchNdcOrders]);
+
+  const reviewApplication = async (app: NdcApplication, decision: "approved" | "rejected") => {
+    let note: string | undefined;
+    if (decision === "rejected") {
+      const reason = window.prompt(`Why is "${app.proposed_name}" rejected?`);
+      if (reason === null) return;
+      note = reason.trim() || undefined;
+    } else if (!window.confirm(`Approve "${app.proposed_name}" as an NDC under your headquarters?`)) {
+      return;
+    }
+    setAppsBusy(app.id);
+    try {
+      await apiClient.marketplace.reviewNdcApplication(app.id, decision, note);
+      showToast({
+        title: decision === "approved" ? "Application approved" : "Application rejected",
+        description:
+          decision === "approved"
+            ? "The centre has been created and assigned to the applicant."
+            : "The applicant has been notified.",
+        variant: "success",
+      });
+      await loadApplications();
+    } catch (err: any) {
+      showToast({ title: "Could not review application", description: err?.message, variant: "error" });
+    } finally {
+      setAppsBusy(null);
+    }
+  };
 
   const orders = useMemo(() => {
     const f = FILTERS.find((x) => x.value === filter) ?? FILTERS[0];
@@ -197,6 +266,60 @@ export default function NdcConsole() {
         <KpiTile label="Awaiting balance" value={counts.waiting} tone="violet" />
         <KpiTile label="Ready for collection" value={counts.collect} tone="emerald" />
       </div>
+
+      {applications.length > 0 && (
+        <div className="rounded-2xl border border-emerald-200 bg-white p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <Building2 className="h-4 w-4 text-emerald-600" />
+            <h2 className="text-sm font-semibold text-gray-900">NDC Applications</h2>
+            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700">
+              {applications.length} pending
+            </Badge>
+          </div>
+          <div className="space-y-3">
+            {applications.map((app) => {
+              const labels = appLabels[app.id];
+              return (
+                <div key={app.id} className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-gray-900">{app.proposed_name}</p>
+                      <p className="text-xs text-gray-500">
+                        Applicant: {labels?.applicant ?? "Member"} · HQ: {labels?.hq ?? "—"}
+                        {app.state ? ` · ${app.state}` : ""}
+                        {app.lga ? `, ${app.lga}` : ""}
+                      </p>
+                      {app.address && <p className="mt-0.5 text-xs text-gray-500">{app.address}</p>}
+                      {app.notes && <p className="mt-1 text-xs italic text-gray-500">“{app.notes}”</p>}
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        className="bg-emerald-600 hover:bg-emerald-700"
+                        disabled={appsBusy === app.id}
+                        onClick={() => reviewApplication(app, "approved")}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-red-600"
+                        disabled={appsBusy === app.id}
+                        onClick={() => reviewApplication(app, "rejected")}
+                      >
+                        <XCircle className="h-4 w-4" />
+                        Reject
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <Tabs value={filter} onValueChange={setFilter}>
         <TabsList className="flex-wrap">

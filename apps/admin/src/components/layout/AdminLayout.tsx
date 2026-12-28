@@ -17,6 +17,7 @@ import {
   Store,
   Calendar,
   LifeBuoy,
+  ClipboardList,
   X,
 } from "lucide-react";
 import {
@@ -84,6 +85,7 @@ const navGroups: NavGroup[] = [
       { label: "Marketplace Products", path: "/marketplace/products", icon: PackageCheck, hideForCoordinator: true },
       { label: "Marketplace Orders", path: "/marketplace/orders", icon: CreditCard, hideForCoordinator: true },
       { label: "NDC Centres", path: "/marketplace/ndc", icon: Landmark, hideForCoordinator: true },
+      { label: "NDC Applications", path: "/marketplace/ndc-applications", icon: ClipboardList, hideForCoordinator: true },
     ],
   },
   {

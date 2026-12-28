@@ -42,6 +42,9 @@ export type EscrowEntryStatus = "HELD" | "RELEASED" | "REFUNDED" | "FORFEITED";
 /** Neighbourhood Distribution Centre state. */
 export type NdcStatus = "active" | "inactive";
 
+/** Review state of a member's application to register a new NDC under a headquarters. */
+export type NdcApplicationStatus = "pending" | "approved" | "rejected";
+
 // ── Display labels ─────────────────────────────────────────────────────────────
 
 export const PRODUCT_TIER_LABELS: Record<ProductTier, string> = {
@@ -236,7 +239,32 @@ export interface NdcCentre {
   address: string | null;
   capacity: number | null;
   status: NdcStatus;
+  /** True for admin-created headquarters; members register under these. */
+  is_headquarters?: boolean;
+  /** The headquarters this centre belongs to (null for a headquarters itself). */
+  headquarters_id?: string | null;
   created_at: string;
+}
+
+/** A member's application to register a new NDC under a headquarters. */
+export interface NdcApplication {
+  id: string;
+  applicant_id: string;
+  headquarters_id: string;
+  proposed_name: string;
+  state: string | null;
+  lga: string | null;
+  address: string | null;
+  capacity: number | null;
+  phone: string | null;
+  notes: string | null;
+  status: NdcApplicationStatus;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_notes: string | null;
+  created_centre_id: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 /** Admin review state of a supplier's proposed price. */

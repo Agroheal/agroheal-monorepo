@@ -877,6 +877,41 @@ export const apiClient = {
         p_delivery_fee: accept ? deliveryFee ?? null : null,
       }),
 
+    // ── NDC registration (member → headquarters) ─────────────────────────────
+    // A member applies to register a new NDC under a headquarters the admin
+    // created; the headquarters reviews it.
+    submitNdcApplication: async (params: {
+      headquartersId: string;
+      name: string;
+      state?: string | null;
+      lga?: string | null;
+      address?: string | null;
+      capacity?: number | null;
+      phone?: string | null;
+      notes?: string | null;
+    }) =>
+      marketplaceRpc("ndc_submit_application", {
+        p_headquarters_id: params.headquartersId,
+        p_name: params.name,
+        p_state: params.state ?? null,
+        p_lga: params.lga ?? null,
+        p_address: params.address ?? null,
+        p_capacity: params.capacity ?? null,
+        p_phone: params.phone ?? null,
+        p_notes: params.notes ?? null,
+      }),
+
+    reviewNdcApplication: async (
+      applicationId: string,
+      decision: "approved" | "rejected",
+      notes?: string,
+    ) =>
+      marketplaceRpc("ndc_review_application", {
+        p_application_id: applicationId,
+        p_decision: decision,
+        p_notes: notes ?? null,
+      }),
+
     // Applies the time rules (late deductions, expired checkouts). Takes no
     // input, so it is safe for any signed-in user to trigger.
     processOverdue: async () => marketplaceRpc("marketplace_process_overdue", {}),
