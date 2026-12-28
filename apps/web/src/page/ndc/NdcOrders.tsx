@@ -1,18 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { Building2, CheckCircle2, MessageCircle, Package, Phone, Warehouse, XCircle } from "lucide-react";
+import { CheckCircle2, MessageCircle, Package, Phone, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
 import apiClient from "@/lib/apiClient";
-import { supabase } from "@/lib/supabaseClient";
 import { showToast } from "@/components/ui/ToastComponent";
 import { useMarketplaceStore, type MarketplaceOrderWithItems } from "@/store/useMarketplaceStore";
 import { OrderCard, formatDateTime } from "@/components/marketplace/OrderDetails";
 import { formatNaira } from "@shared/businessRules";
-import { getBalanceDue, MARKETPLACE_BALANCE_WINDOW_HOURS, type NdcApplication } from "@shared";
+import { getBalanceDue, MARKETPLACE_BALANCE_WINDOW_HOURS } from "@shared";
+import { useNdc } from "./NdcContext";
 
 const FILTERS: { value: string; label: string; match: (o: MarketplaceOrderWithItems) => boolean }[] = [
   { value: "verify", label: "To verify", match: (o) => o.status === "paid" },
@@ -89,114 +88,38 @@ function BuyerPanel({ order }: { order: MarketplaceOrderWithItems }) {
   );
 }
 
-function KpiTile({ label, value, tone }: { label: string; value: number; tone: "amber" | "violet" | "emerald" }) {
-  const tones = {
-    amber: "border-amber-200 bg-amber-50 text-amber-800",
-    violet: "border-violet-200 bg-violet-50 text-violet-800",
-    emerald: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  }[tone];
-  return (
-    <div className={`rounded-2xl border p-3 ${tones}`}>
-      <p className="text-2xl font-bold leading-none">{value}</p>
-      <p className="mt-1 text-xs font-medium">{label}</p>
-    </div>
-  );
-}
-
-export default function NdcConsole() {
+export default function NdcOrders() {
   const { profile } = useAuth();
+  const { selectedCentre } = useNdc();
   const { ndcOrders, ordersLoading, fetchNdcOrders } = useMarketplaceStore();
 
   const [filter, setFilter] = useState("verify");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [fees, setFees] = useState<Record<string, string>>({});
-  const [applications, setApplications] = useState<NdcApplication[]>([]);
-  const [appLabels, setAppLabels] = useState<Record<string, { applicant: string; hq: string }>>({});
-  const [appsBusy, setAppsBusy] = useState<string | null>(null);
   const userId = profile?.id;
 
-  const loadApplications = async () => {
-    const { data } = await supabase
-      .from("ndc_applications")
-      .select("*")
-      .eq("status", "pending")
-      .order("created_at", { ascending: true });
-    const rows = (data as NdcApplication[] | null) || [];
-    setApplications(rows);
-    if (!rows.length) {
-      setAppLabels({});
-      return;
-    }
-    const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id)));
-    const hqIds = Array.from(new Set(rows.map((r) => r.headquarters_id)));
-    const [profRes, hqRes] = await Promise.all([
-      supabase.from("profiles").select("id, full_name, email").in("id", applicantIds),
-      supabase.from("ndc_centres").select("id, name").in("id", hqIds),
-    ]);
-    const pMap = Object.fromEntries(
-      ((profRes.data as { id: string; full_name: string | null; email: string | null }[] | null) || []).map(
-        (p) => [p.id, p.full_name || p.email || "Member"],
-      ),
-    );
-    const hMap = Object.fromEntries(
-      ((hqRes.data as { id: string; name: string }[] | null) || []).map((h) => [h.id, h.name]),
-    );
-    setAppLabels(
-      Object.fromEntries(
-        rows.map((r) => [r.id, { applicant: pMap[r.applicant_id] ?? "Member", hq: hMap[r.headquarters_id] ?? "—" }]),
-      ),
-    );
-  };
-
   useEffect(() => {
-    if (userId) {
-      fetchNdcOrders(userId);
-      loadApplications();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (userId) fetchNdcOrders(userId);
   }, [userId, fetchNdcOrders]);
 
-  const reviewApplication = async (app: NdcApplication, decision: "approved" | "rejected") => {
-    let note: string | undefined;
-    if (decision === "rejected") {
-      const reason = window.prompt(`Why is "${app.proposed_name}" rejected?`);
-      if (reason === null) return;
-      note = reason.trim() || undefined;
-    } else if (!window.confirm(`Approve "${app.proposed_name}" as an NDC under your headquarters?`)) {
-      return;
-    }
-    setAppsBusy(app.id);
-    try {
-      await apiClient.marketplace.reviewNdcApplication(app.id, decision, note);
-      showToast({
-        title: decision === "approved" ? "Application approved" : "Application rejected",
-        description:
-          decision === "approved"
-            ? "The centre has been created and assigned to the applicant."
-            : "The applicant has been notified.",
-        variant: "success",
-      });
-      await loadApplications();
-    } catch (err: any) {
-      showToast({ title: "Could not review application", description: err?.message, variant: "error" });
-    } finally {
-      setAppsBusy(null);
-    }
-  };
-
-  const orders = useMemo(() => {
-    const f = FILTERS.find((x) => x.value === filter) ?? FILTERS[0];
-    return ndcOrders.filter(f.match);
-  }, [ndcOrders, filter]);
+  const centreOrders = useMemo(
+    () => ndcOrders.filter((o) => o.ndc_id === selectedCentre?.id),
+    [ndcOrders, selectedCentre],
+  );
 
   const counts = useMemo(
     () => ({
-      verify: ndcOrders.filter(FILTERS[0].match).length,
-      waiting: ndcOrders.filter(FILTERS[1].match).length,
-      collect: ndcOrders.filter(FILTERS[2].match).length,
+      verify: centreOrders.filter(FILTERS[0].match).length,
+      waiting: centreOrders.filter(FILTERS[1].match).length,
+      collect: centreOrders.filter(FILTERS[2].match).length,
     }),
-    [ndcOrders],
+    [centreOrders],
   );
+
+  const orders = useMemo(() => {
+    const f = FILTERS.find((x) => x.value === filter) ?? FILTERS[0];
+    return centreOrders.filter(f.match);
+  }, [centreOrders, filter]);
 
   const verifyReceipt = async (order: MarketplaceOrderWithItems, accept: boolean) => {
     if (!userId) return;
@@ -248,78 +171,29 @@ export default function NdcConsole() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-4 pb-16 sm:p-6 lg:p-8">
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-          <Warehouse className="h-6 w-6" />
-        </div>
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-gray-900">NDC Console</h1>
-          <p className="text-sm text-gray-500">
-            Orders routed to your centre. Verify each delivery, then hand the goods to the buyer once the balance is paid.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-gray-900">Orders</h1>
+        <p className="text-sm text-gray-500">
+          Deliveries routed to {selectedCentre?.name ?? "your centre"}. Verify each one, then release it once the
+          balance is paid.
+        </p>
       </div>
 
       <div className="grid grid-cols-3 gap-3">
-        <KpiTile label="To verify" value={counts.verify} tone="amber" />
-        <KpiTile label="Awaiting balance" value={counts.waiting} tone="violet" />
-        <KpiTile label="Ready for collection" value={counts.collect} tone="emerald" />
-      </div>
-
-      {applications.length > 0 && (
-        <div className="rounded-2xl border border-emerald-200 bg-white p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-emerald-600" />
-            <h2 className="text-sm font-semibold text-gray-900">NDC Applications</h2>
-            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700">
-              {applications.length} pending
-            </Badge>
-          </div>
-          <div className="space-y-3">
-            {applications.map((app) => {
-              const labels = appLabels[app.id];
-              return (
-                <div key={app.id} className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-gray-900">{app.proposed_name}</p>
-                      <p className="text-xs text-gray-500">
-                        Applicant: {labels?.applicant ?? "Member"} · HQ: {labels?.hq ?? "—"}
-                        {app.state ? ` · ${app.state}` : ""}
-                        {app.lga ? `, ${app.lga}` : ""}
-                      </p>
-                      {app.address && <p className="mt-0.5 text-xs text-gray-500">{app.address}</p>}
-                      {app.notes && <p className="mt-1 text-xs italic text-gray-500">“{app.notes}”</p>}
-                    </div>
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        className="bg-emerald-600 hover:bg-emerald-700"
-                        disabled={appsBusy === app.id}
-                        onClick={() => reviewApplication(app, "approved")}
-                      >
-                        <CheckCircle2 className="h-4 w-4" />
-                        Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="text-red-600"
-                        disabled={appsBusy === app.id}
-                        onClick={() => reviewApplication(app, "rejected")}
-                      >
-                        <XCircle className="h-4 w-4" />
-                        Reject
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-amber-800">
+          <p className="text-2xl font-bold leading-none">{counts.verify}</p>
+          <p className="mt-1 text-xs font-medium">To verify</p>
         </div>
-      )}
+        <div className="rounded-2xl border border-violet-200 bg-violet-50 p-3 text-violet-800">
+          <p className="text-2xl font-bold leading-none">{counts.waiting}</p>
+          <p className="mt-1 text-xs font-medium">Awaiting balance</p>
+        </div>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">
+          <p className="text-2xl font-bold leading-none">{counts.collect}</p>
+          <p className="mt-1 text-xs font-medium">Ready for collection</p>
+        </div>
+      </div>
 
       <Tabs value={filter} onValueChange={setFilter}>
         <TabsList className="flex-wrap">
@@ -332,7 +206,7 @@ export default function NdcConsole() {
         </TabsList>
       </Tabs>
 
-      {ordersLoading && ndcOrders.length === 0 ? (
+      {ordersLoading && centreOrders.length === 0 ? (
         <div className="h-48 animate-pulse rounded-2xl bg-gray-100" />
       ) : orders.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-white p-10 text-center">
@@ -340,10 +214,7 @@ export default function NdcConsole() {
             <Package className="h-6 w-6" />
           </div>
           <h3 className="text-sm font-semibold text-gray-900">Nothing here</h3>
-          <p className="mt-1 max-w-sm text-xs text-gray-500">Orders routed to your centre will appear here.</p>
-          <Button asChild variant="outline" className="mt-4">
-            <Link to="/dashboard">Back to dashboard</Link>
-          </Button>
+          <p className="mt-1 max-w-sm text-xs text-gray-500">Orders routed to this centre will appear here.</p>
         </div>
       ) : (
         <div className="space-y-4">

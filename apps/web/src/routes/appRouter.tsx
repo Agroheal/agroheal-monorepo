@@ -55,8 +55,14 @@ import MyStall from "@/page/website/dashboard/marketplace/MyStall";
 import MarketplaceCart from "@/page/website/dashboard/marketplace/MarketplaceCart";
 import MarketplaceCheckout from "@/page/website/dashboard/marketplace/MarketplaceCheckout";
 import MarketplaceOrders from "@/page/website/dashboard/marketplace/MarketplaceOrders";
-import NdcConsole from "@/page/website/dashboard/marketplace/NdcConsole";
 import { MembershipLockedView } from "@/components/marketplace/MembershipLockedView";
+
+// NDC Operator Portal (one login, dedicated top-nav interface)
+import NdcLayout from "@/page/ndc/NdcLayout";
+import NdcOverview from "@/page/ndc/NdcOverview";
+import NdcOrders from "@/page/ndc/NdcOrders";
+import NdcApplications from "@/page/ndc/NdcApplications";
+import NdcCentres from "@/page/ndc/NdcCentres";
 
 import CoursesBridge from "@/page/website/CoursesBridge";
 import FarmSlotsBridge from "@/page/website/FarmSlotsBridge";
@@ -262,7 +268,7 @@ export const appRouter = createBrowserRouter([
           { path: "marketplace/wishlist", element: <MarketplaceWishlist variant="dashboard" /> },
           { path: "marketplace/checkout", element: <MarketplaceCheckout /> },
           { path: "marketplace/orders", element: <MarketplaceOrders /> },
-          { path: "marketplace/ndc", element: <NdcConsole /> },
+          { path: "marketplace/ndc", element: <Navigate to="/ndc" replace /> },
 
           // Profile & Green Card (strict nested domain structure)
           { path: "profile", element: <ProfileComponent /> },
@@ -341,6 +347,25 @@ export const appRouter = createBrowserRouter([
           { path: "wallet", element: <Navigate to="/legacy/dashboard/transactions" replace /> },
         ],
       },
+    ],
+  },
+
+  // NDC Operator Portal — one login, sidebar-free top-nav interface.
+  // Any account assigned as an operator on a centre gets in; the centre
+  // switcher flips the whole portal between the centres it operates.
+  {
+    path: "/ndc",
+    element: (
+      <ProtectedRoute>
+        <NdcLayout />
+      </ProtectedRoute>
+    ),
+    errorElement: <Error />,
+    children: [
+      { index: true, element: <NdcOverview /> },
+      { path: "orders", element: <NdcOrders /> },
+      { path: "applications", element: <NdcApplications /> },
+      { path: "centres", element: <NdcCentres /> },
     ],
   },
     ],
