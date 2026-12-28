@@ -5,7 +5,15 @@ import { RouterProvider } from "react-router-dom";
 import { Analytics } from "@vercel/analytics/react";
 import { appRouter } from "./routes/appRouter";
 import { AutoUpdateWatcher } from "./components/common/AutoUpdateWatcher";
+import { apiClient } from "./lib/apiClient";
 import "./index.css";
+
+// Warm up the Express backend on boot (fire-and-forget). The backend sleeps on
+// idle (Render free tier), so the first user request otherwise pays a ~30s cold
+// start. Pinging /health here wakes it while the user is still reading the page.
+void apiClient.health.check().catch(() => {
+  // Best-effort warm-up only — never surface errors to the user.
+});
 
 // Auto-recover from stale chunks after new deployments
 window.addEventListener("vite:preloadError", (event) => {

@@ -1,5 +1,6 @@
 import React from "react";
 import { CreditCard, Zap, Wallet, Check, AlertCircle } from "lucide-react";
+import { NOMBA_ENABLED } from "@/config/Index";
 
 export type PaymentGatewayOption = "flutterwave" | "nomba" | "wallet";
 
@@ -99,7 +100,8 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({
           </div>
         )}
 
-        {/* Nomba Option */}
+        {/* Nomba Option (paused — see NOMBA_ENABLED in config) */}
+        {NOMBA_ENABLED && (
         <div
           onClick={() => !disabled && onSelectMethod("nomba")}
           className={`relative p-3.5 rounded-xl border transition-all cursor-pointer ${
@@ -145,6 +147,7 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({
             </div>
           </div>
         </div>
+        )}
 
         {/* Flutterwave Option */}
         <div
