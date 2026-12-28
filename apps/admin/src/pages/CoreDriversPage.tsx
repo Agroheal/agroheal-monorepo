@@ -16,6 +16,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { LEGACY_CUTOFF_DATE } from "@shared/businessRules";
+import {
+  CORE_DRIVER_FEES_CONFIG_KEY,
+  DEFAULT_CORE_DRIVER_FEES,
+  parseCoreDriverFees,
+} from "@shared";
 
 export interface CoreDriver {
   id: string;
@@ -34,84 +39,6 @@ export interface CoreDriver {
   isEligibleForWithdrawal: boolean;
   role?: string;
 }
-
-const STATIC_CORE_PARTICIPANTS = [
-  {
-    id: "driver-1",
-    name: "Elijah Ajibade",
-    email: "developerelijah360@gmail.com",
-    roleTitle: "Co-Founder & Lead Developer",
-    driverType: "operational" as const,
-    sharePerCard: 50,
-  },
-  {
-    id: "driver-2",
-    name: "Esther Adetayo",
-    email: "estherbola888@gmail.com",
-    roleTitle: "Core Operations Driver",
-    driverType: "operational" as const,
-    sharePerCard: 100,
-  },
-  {
-    id: "driver-3",
-    name: "Taiwo Oluwadahunsola",
-    email: "ifoodeconomy@gmail.com",
-    roleTitle: "Core Operations Driver",
-    driverType: "operational" as const,
-    sharePerCard: 50,
-  },
-  {
-    id: "driver-4",
-    name: "David Omokanye",
-    email: "davidomokanye141@gmail.com",
-    roleTitle: "Core Operations Driver",
-    driverType: "operational" as const,
-    sharePerCard: 50,
-  },
-  {
-    id: "driver-5",
-    name: "Fortune Etuk",
-    email: "efortunefb@gmail.com",
-    roleTitle: "Core Operations Driver",
-    driverType: "operational" as const,
-    sharePerCard: 50,
-  },
-  {
-    id: "driver-6",
-    name: "Tony Inyang",
-    email: "tonyinyang118@gmail.com",
-    roleTitle: "Core Operations Driver",
-    driverType: "operational" as const,
-    sharePerCard: 50,
-  },
-  {
-    id: "driver-8",
-    name: "Juliana Chikaodi Obinwanne",
-    email: "shekinahexcellency@gmail.com",
-    roleTitle: "Core Operations Driver",
-    driverType: "operational" as const,
-    sharePerCard: 25,
-    termNotice: "Commenced from Oct 1, 2026 Launch",
-  },
-  {
-    id: "driver-9",
-    name: "Olubunmi Aluko",
-    email: "bunmialuko2010@gmail.com",
-    roleTitle: "Green Card Project Consultant & Core Driver",
-    driverType: "operational" as const,
-    sharePerCard: 50,
-    termNotice: "Commenced from Oct 1, 2026 Launch",
-  },
-  {
-    id: "driver-10",
-    name: "Oluwafemi Olaleye",
-    email: "femmaleye@gmail.com",
-    roleTitle: "Core Partner (Finance)",
-    driverType: "finance_partner" as const,
-    sharePerCard: 100,
-    termNotice: "3-Year Statutory Term (Sept 27, 2026 - Sept 27, 2029)",
-  },
-];
 
 const MIN_WITHDRAWAL_THRESHOLD = 2000;
 
@@ -147,8 +74,17 @@ export default function CoreDriversPage() {
       const totalCards = Math.max(greenCardsCount || 0, profGreenCardCount || 0);
       setActiveGreenCardsCount(totalCards);
 
-      // 2. Fetch profiles for these emails to get actual IDs, member IDs & roles
-      const emails = STATIC_CORE_PARTICIPANTS.map((d) => d.email.toLowerCase());
+      // 2. Fetch the admin-configured fees, then the profiles for those emails
+      const { data: cfgRow } = await supabase
+        .from("system_configs")
+        .select("value")
+        .eq("key", CORE_DRIVER_FEES_CONFIG_KEY)
+        .maybeSingle();
+      const participants = cfgRow?.value
+        ? parseCoreDriverFees(cfgRow.value)
+        : DEFAULT_CORE_DRIVER_FEES;
+
+      const emails = participants.map((d) => d.email.toLowerCase());
       const { data: profiles } = await supabase
         .from("profiles")
         .select("id, email, member_id, wallet_balance, role")
@@ -190,7 +126,7 @@ export default function CoreDriversPage() {
       }
 
       // 6. Build enriched driver list
-      const enrichedDrivers: CoreDriver[] = STATIC_CORE_PARTICIPANTS.map((driver) => {
+      const enrichedDrivers: CoreDriver[] = participants.map((driver) => {
         const prof = profileMap.get(driver.email.toLowerCase());
         const totalEarned = (prof?.id && ledgerMap.has(prof.id))
           ? (ledgerMap.get(prof.id) || 0)
@@ -202,7 +138,13 @@ export default function CoreDriversPage() {
         const isEligible = availableBalance >= MIN_WITHDRAWAL_THRESHOLD;
 
         return {
-          ...driver,
+          id: driver.id,
+          name: driver.name,
+          email: driver.email,
+          roleTitle: driver.roleTitle,
+          driverType: driver.driverType,
+          sharePerCard: driver.amount,
+          termNotice: driver.termNotice,
           role: prof?.role,
           profileId: prof?.id,
           memberId: prof?.member_id || "Pending Sync",

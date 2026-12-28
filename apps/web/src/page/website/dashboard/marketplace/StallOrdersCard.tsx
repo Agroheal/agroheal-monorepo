@@ -81,6 +81,14 @@ export default function StallOrdersCard({ stallId }: { stallId: string }) {
               }
             >
               <MoneyRow label="You receive" value={o.supplier_total} strong />
+              <MoneyRow label="Buyer deposit received" value={o.escrow_upfront} />
+
+              {o.status === "paid" && o.replacement_status == null && (
+                <p className="rounded-lg bg-sky-50 p-2 text-sm text-sky-800">
+                  The buyer has paid the 10% deposit (held until the balance is paid). Deliver the goods to{" "}
+                  <strong>{o.ndc?.name ?? "the NDC"}</strong>.
+                </p>
+              )}
 
               {o.status === "delivered" && (
                 <p className="rounded-lg bg-violet-50 p-2 text-sm text-violet-800">

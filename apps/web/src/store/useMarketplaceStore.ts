@@ -40,10 +40,22 @@ export interface StallStandard {
   created_at: string;
 }
 
+/** Buyer contact details an NDC operator / vendor needs to identify a collector. */
+export interface OrderBuyer {
+  id: string;
+  full_name: string | null;
+  phone: string | null;
+  member_id: string | null;
+  email: string | null;
+  state: string | null;
+  lga: string | null;
+}
+
 export interface MarketplaceOrderWithItems extends MarketplaceOrder {
   items?: Array<MarketplaceOrderItem & { product_name?: string; unit?: string }>;
   stall?: Pick<MarketplaceStall, "id" | "display_name" | "slug" | "tier"> | null;
   ndc?: Pick<NdcCentre, "id" | "name" | "address"> | null;
+  buyer?: OrderBuyer | null;
   events?: MarketplaceOrderEvent[];
 }
 
@@ -448,14 +460,15 @@ type StallRow = NonNullable<MarketplaceOrderWithItems["stall"]>;
 type NdcRow = NonNullable<MarketplaceOrderWithItems["ndc"]>;
 type ProductNameRow = { id: string; name: string; unit: string };
 
-// Attach stall, NDC, line items (with product names) and the order timeline.
+// Attach stall, NDC, line items (with product names), buyer contact and the order timeline.
 async function enrichOrders(list: MarketplaceOrder[]): Promise<MarketplaceOrderWithItems[]> {
   if (!list.length) return [];
   const orderIds = list.map((o) => o.id);
   const stallIds = Array.from(new Set(list.map((o) => o.stall_id)));
   const ndcIds = Array.from(new Set(list.map((o) => o.ndc_id).filter(Boolean))) as string[];
+  const buyerIds = Array.from(new Set(list.map((o) => o.buyer_id).filter(Boolean))) as string[];
 
-  const [stallsRes, ndcRes, itemsRes, eventsRes] = await Promise.all([
+  const [stallsRes, ndcRes, itemsRes, eventsRes, buyersRes] = await Promise.all([
     supabase.from("marketplace_stalls").select("id, display_name, slug, tier").in("id", stallIds),
     ndcIds.length
       ? supabase.from("ndc_centres").select("id, name, address").in("id", ndcIds)
@@ -466,6 +479,12 @@ async function enrichOrders(list: MarketplaceOrder[]): Promise<MarketplaceOrderW
       .select("id, order_id, event_type, message, amount, created_at")
       .in("order_id", orderIds)
       .order("created_at", { ascending: true }),
+    buyerIds.length
+      ? supabase
+          .from("profiles")
+          .select("id, full_name, phone, member_id, email, state, lga")
+          .in("id", buyerIds)
+      : Promise.resolve({ data: [] as OrderBuyer[] }),
   ]);
 
   const items = (itemsRes.data as MarketplaceOrderItem[]) || [];
@@ -477,12 +496,14 @@ async function enrichOrders(list: MarketplaceOrder[]): Promise<MarketplaceOrderW
   const stallMap = new Map(((stallsRes.data as StallRow[] | null) || []).map((s) => [s.id, s]));
   const ndcMap = new Map(((ndcRes.data as NdcRow[] | null) || []).map((n) => [n.id, n]));
   const productMap = new Map(((products as ProductNameRow[] | null) || []).map((p) => [p.id, p]));
+  const buyerMap = new Map(((buyersRes.data as OrderBuyer[] | null) || []).map((b) => [b.id, b]));
   const events = (eventsRes.data as MarketplaceOrderEvent[]) || [];
 
   return list.map((o) => ({
     ...o,
     stall: stallMap.get(o.stall_id) ?? null,
     ndc: o.ndc_id ? ndcMap.get(o.ndc_id) ?? null : null,
+    buyer: buyerMap.get(o.buyer_id) ?? null,
     items: items
       .filter((i) => i.order_id === o.id)
       .map((i) => ({

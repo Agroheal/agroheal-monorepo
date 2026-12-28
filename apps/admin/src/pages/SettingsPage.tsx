@@ -2,6 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlatformEconomicsEditor } from "@/components/admin/PlatformEconomicsEditor";
+import { CoreDriverFeesCard } from "@/components/admin/CoreDriverFeesCard";
 import { RolePrivilegeMatrix } from "@/components/admin/RolePrivilegeMatrix";
 import { StatusBanner } from "@/components/admin/StatusBanner";
 
@@ -21,6 +22,12 @@ export default function SettingsPage() {
 
       {/* Dynamic Platform Economics & Parameters */}
       <PlatformEconomicsEditor
+        onSuccess={(msg) => flash(setSuccessMessage, msg)}
+        onError={(msg) => flash(setErrorMessage, msg)}
+      />
+
+      {/* Core Driver Growth Pool fees (single source of truth for the payout engine) */}
+      <CoreDriverFeesCard
         onSuccess={(msg) => flash(setSuccessMessage, msg)}
         onError={(msg) => flash(setErrorMessage, msg)}
       />

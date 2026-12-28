@@ -9,7 +9,7 @@ const footerLinks = {
     { name: "Affiliate Program", href: "/affiliate" },
     { name: "Quick Pay / Activate", href: "/pay", badge: "Fast" },
     { name: "Claim Paid Account", href: "/claim" },
-    { name: "Become an NDC", soon: true },
+    { name: "Become an NDC", href: "/become-ndc" },
   ] as { name: string; href?: string; badge?: string; soon?: boolean }[],
   company: [
     { name: "About Us", href: "/about" },

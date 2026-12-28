@@ -288,7 +288,21 @@ export default function MarketplaceOrdersPage() {
   // delivery, which starts the buyer's 48-hour balance window.
   const handleAcceptAtNdc = async (order: MarketplaceOrder) => {
     if (!canInspect || !profile?.id) return;
-    if (!window.confirm(`Mark ${order.order_number} as checked and accepted at the NDC? The buyer then has 48 hours to pay the balance.`)) {
+    const feeRaw = window.prompt(
+      `Delivery fee for ${order.order_number} (₦). This is added to the buyer's balance.`,
+      String(Number(order.delivery_fee) || 0),
+    );
+    if (feeRaw === null) return;
+    const fee = Number(feeRaw);
+    if (!Number.isFinite(fee) || fee < 0) {
+      flash(setErrorMessage, "Enter a valid delivery fee (0 or more).");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Mark ${order.order_number} as checked and accepted at the NDC with a delivery fee of ${formatNaira(fee)}? The buyer then has 48 hours to pay.`,
+      )
+    ) {
       return;
     }
     setBusyId(order.id);
@@ -298,6 +312,7 @@ export default function MarketplaceOrdersPage() {
         p_order_id: order.id,
         p_accept: true,
         p_note: "Accepted by admin",
+        p_delivery_fee: fee,
       });
       if (error) throw error;
       const result = data as RpcResult | null;
@@ -415,6 +430,7 @@ export default function MarketplaceOrdersPage() {
       Margin: Number(o.total) - Number(o.supplier_total),
       Deposit: o.escrow_upfront,
       "Deposit Forfeited": o.forfeited_amount,
+      "Delivery Fee": o.delivery_fee,
       "Balance Due": o.status === "delivered" ? getBalanceDue(o) : "",
       "Balance Paid": o.balance_paid,
       Status: describeOrderStatus(o),

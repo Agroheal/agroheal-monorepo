@@ -49,6 +49,7 @@ import MarketplaceBrowse from "@/page/website/marketplace/MarketplaceBrowse";
 import MarketplaceProductDetail from "@/page/website/marketplace/MarketplaceProductDetail";
 import MarketplaceStallDetail from "@/page/website/marketplace/MarketplaceStallDetail";
 import MarketplaceWishlist from "@/page/website/marketplace/MarketplaceWishlist";
+import BecomeNdc from "@/page/website/BecomeNdc";
 import BecomeProducer from "@/page/website/dashboard/marketplace/BecomeProducer";
 import MyStall from "@/page/website/dashboard/marketplace/MyStall";
 import MarketplaceCart from "@/page/website/dashboard/marketplace/MarketplaceCart";
@@ -174,6 +175,7 @@ export const appRouter = createBrowserRouter([
       { path: "verify-email", element: <ConfirmEmail /> },
       { path: "verify-card/:memberId", element: <VerifyCard /> },
       { path: "subscribe", element: <Navigate to="/signup" replace /> },
+      { path: "become-ndc", element: <BecomeNdc /> },
 
       // Green Card Marketplace (public browse)
       { path: "marketplace", element: <MarketplaceBrowse /> },

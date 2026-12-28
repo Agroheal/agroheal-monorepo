@@ -42,6 +42,9 @@ export type EscrowEntryStatus = "HELD" | "RELEASED" | "REFUNDED" | "FORFEITED";
 /** Neighbourhood Distribution Centre state. */
 export type NdcStatus = "active" | "inactive";
 
+/** Review state of a member's application to register a new NDC under a headquarters. */
+export type NdcApplicationStatus = "pending" | "approved" | "rejected";
+
 // ── Display labels ─────────────────────────────────────────────────────────────
 
 export const PRODUCT_TIER_LABELS: Record<ProductTier, string> = {
@@ -196,6 +199,8 @@ export interface MarketplaceOrder {
   /** What the supplier receives (agreed supplier price x quantity). */
   supplier_total: number;
   ndc_inspected_at: string | null;
+  /** When the NDC entered the delivery fee. The balance is only payable after this. */
+  delivery_fee_set_at: string | null;
   rejection_reason: string | null;
   replacement_status: ReplacementStatus | null;
   /** Deadline for the balance (48h after the NDC accepted the goods). */
@@ -234,7 +239,32 @@ export interface NdcCentre {
   address: string | null;
   capacity: number | null;
   status: NdcStatus;
+  /** True for admin-created headquarters; members register under these. */
+  is_headquarters?: boolean;
+  /** The headquarters this centre belongs to (null for a headquarters itself). */
+  headquarters_id?: string | null;
   created_at: string;
+}
+
+/** A member's application to register a new NDC under a headquarters. */
+export interface NdcApplication {
+  id: string;
+  applicant_id: string;
+  headquarters_id: string;
+  proposed_name: string;
+  state: string | null;
+  lga: string | null;
+  address: string | null;
+  capacity: number | null;
+  phone: string | null;
+  notes: string | null;
+  status: NdcApplicationStatus;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_notes: string | null;
+  created_centre_id: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 /** Admin review state of a supplier's proposed price. */
@@ -265,9 +295,29 @@ export interface MarketplaceOrderEvent {
   created_at: string;
 }
 
-/** Amount the buyer must pay now: balance + whatever deposit was forfeited. */
-export function getBalanceDue(order: Pick<MarketplaceOrder, "total" | "escrow_upfront" | "forfeited_amount">): number {
-  return round2(Number(order.total) - Number(order.escrow_upfront) + Number(order.forfeited_amount || 0));
+/**
+ * Amount the buyer must pay now: the balance (total minus the deposit), plus
+ * whatever deposit was forfeited for late payment, plus the NDC's delivery fee.
+ */
+export function getBalanceDue(
+  order: Pick<MarketplaceOrder, "total" | "escrow_upfront" | "forfeited_amount" | "delivery_fee">,
+): number {
+  return round2(
+    Number(order.total) -
+      Number(order.escrow_upfront) +
+      Number(order.forfeited_amount || 0) +
+      Number(order.delivery_fee || 0),
+  );
+}
+
+/**
+ * The balance can only be paid once the NDC has accepted the goods AND entered
+ * the delivery fee. Until the fee is set the buyer's payment stays locked.
+ */
+export function isBalancePayable(
+  order: Pick<MarketplaceOrder, "status" | "delivery_fee_set_at">,
+): boolean {
+  return order.status === "delivered" && order.delivery_fee_set_at != null;
 }
 
 /** Plain-language status for buyers, vendors and NDC operators. */
