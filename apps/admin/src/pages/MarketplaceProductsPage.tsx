@@ -63,13 +63,31 @@ function formatDate(value: string): string {
   });
 }
 
+/** Full stall record enriched with seller contact details. */
+export interface StallDetail {
+  id: string;
+  display_name: string;
+  owner_id: string;
+  stall_type: string;
+  tier: string;
+  bio: string | null;
+  state: string | null;
+  lga: string | null;
+  address: string | null;
+  verification_status: string;
+  /** Seller's full name from profiles */
+  seller_name: string | null;
+  /** Seller's phone from profiles */
+  seller_phone: string | null;
+}
+
 export default function MarketplaceProductsPage() {
   const { canManageMarketplace } = useAdminAuth();
-  // Admins and Marketplace Staff can review prices and activate/archive products.
   const canManage = canManageMarketplace;
 
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
-  const [stallNameMap, setStallNameMap] = useState<Record<string, string>>({});
+  /** Keyed by stall_id — full stall + seller details */
+  const [stallMap, setStallMap] = useState<Record<string, StallDetail>>({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<MarketplaceProductStatus | "all">("all");
@@ -88,31 +106,79 @@ export default function MarketplaceProductsPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      // ── 1. Products ────────────────────────────────────────────────────────
+      const { data: productRows, error: prodErr } = await supabase
         .from("marketplace_products")
         .select("*")
         .order("created_at", { ascending: false });
-      if (error) throw error;
+      if (prodErr) throw prodErr;
 
-      const rows = (data || []) as MarketplaceProduct[];
+      const rows = (productRows || []) as MarketplaceProduct[];
       setProducts(rows);
 
+      // ── 2. Stalls (full record) ────────────────────────────────────────────
       const stallIds = Array.from(new Set(rows.map((p) => p.stall_id).filter(Boolean)));
-      if (stallIds.length > 0) {
-        const { data: stalls, error: stallErr } = await supabase
-          .from("marketplace_stalls")
-          .select("id, display_name")
-          .in("id", stallIds);
-        if (stallErr) throw stallErr;
-
-        const map: Record<string, string> = {};
-        (stalls || []).forEach((s: { id: string; display_name: string }) => {
-          map[s.id] = s.display_name;
-        });
-        setStallNameMap(map);
-      } else {
-        setStallNameMap({});
+      if (stallIds.length === 0) {
+        setStallMap({});
+        return;
       }
+
+      const { data: stallRows, error: stallErr } = await supabase
+        .from("marketplace_stalls")
+        .select("id, display_name, owner_id, stall_type, tier, bio, state, lga, address, verification_status")
+        .in("id", stallIds);
+      if (stallErr) throw stallErr;
+
+      // ── 3. Seller profiles (name + phone) ─────────────────────────────────
+      const ownerIds = Array.from(
+        new Set((stallRows || []).map((s: { owner_id: string }) => s.owner_id).filter(Boolean)),
+      );
+
+      let profileMap: Record<string, { full_name: string | null; phone: string | null }> = {};
+      if (ownerIds.length > 0) {
+        const { data: profileRows } = await supabase
+          .from("profiles")
+          .select("id, full_name, phone")
+          .in("id", ownerIds);
+
+        (profileRows || []).forEach((p: { id: string; full_name: string | null; phone: string | null }) => {
+          profileMap[p.id] = { full_name: p.full_name, phone: p.phone };
+        });
+      }
+
+      // ── 4. Merge into map keyed by stall_id ───────────────────────────────
+      const map: Record<string, StallDetail> = {};
+      (stallRows || []).forEach(
+        (s: {
+          id: string;
+          display_name: string;
+          owner_id: string;
+          stall_type: string;
+          tier: string;
+          bio: string | null;
+          state: string | null;
+          lga: string | null;
+          address: string | null;
+          verification_status: string;
+        }) => {
+          const prof = profileMap[s.owner_id] ?? { full_name: null, phone: null };
+          map[s.id] = {
+            id: s.id,
+            display_name: s.display_name,
+            owner_id: s.owner_id,
+            stall_type: s.stall_type,
+            tier: s.tier,
+            bio: s.bio,
+            state: s.state,
+            lga: s.lga,
+            address: s.address,
+            verification_status: s.verification_status,
+            seller_name: prof.full_name,
+            seller_phone: prof.phone,
+          };
+        },
+      );
+      setStallMap(map);
     } catch (err) {
       flash(setErrorMessage, (err as Error).message || "Failed to load marketplace products.");
     } finally {
@@ -131,15 +197,18 @@ export default function MarketplaceProductsPage() {
       const matchesStatus = statusFilter === "all" || p.status === statusFilter;
       const matchesTier = tierFilter === "all" || p.tier === tierFilter;
       const matchesPrice = priceFilter === "all" || p.price_status === "pending";
+      const stall = stallMap[p.stall_id];
       const matchesSearch =
         !term ||
         p.name?.toLowerCase().includes(term) ||
         p.category?.toLowerCase().includes(term) ||
         p.unit?.toLowerCase().includes(term) ||
-        stallNameMap[p.stall_id]?.toLowerCase().includes(term);
+        stall?.display_name?.toLowerCase().includes(term) ||
+        stall?.seller_name?.toLowerCase().includes(term) ||
+        stall?.seller_phone?.includes(term);
       return matchesStatus && matchesTier && matchesPrice && matchesSearch;
     });
-  }, [products, search, statusFilter, tierFilter, priceFilter, stallNameMap]);
+  }, [products, search, statusFilter, tierFilter, priceFilter, stallMap]);
 
   const updateStatus = async (product: MarketplaceProduct, status: MarketplaceProductStatus) => {
     if (!canManage) {
@@ -178,21 +247,30 @@ export default function MarketplaceProductsPage() {
 
   const handleExportExcel = () => {
     const dateStamp = new Date().toISOString().split("T")[0];
-    const rows = filteredProducts.map((p, idx) => ({
-      "S/N": idx + 1,
-      Name: p.name,
-      Stall: stallNameMap[p.stall_id] || "—",
-      Tier: PRODUCT_TIER_LABELS[p.tier] || p.tier,
-      Category: p.category || "—",
-      "Proposed Price": p.proposed_price ?? "",
-      "Supplier Price": p.supplier_price ?? "",
-      "Marketplace Price": p.price_per_unit,
-      "Price Status": p.price_status,
-      Unit: p.unit,
-      "Available Quantity": p.available_quantity,
-      Status: p.status,
-      Created: formatDate(p.created_at),
-    }));
+    const rows = filteredProducts.map((p, idx) => {
+      const stall = stallMap[p.stall_id];
+      return {
+        "S/N": idx + 1,
+        Name: p.name,
+        Stall: stall?.display_name || "—",
+        "Stall State": stall?.state || "—",
+        "Stall LGA": stall?.lga || "—",
+        "Seller Name": stall?.seller_name || "—",
+        "Seller Phone": stall?.seller_phone || "—",
+        Tier: PRODUCT_TIER_LABELS[p.tier] || p.tier,
+        Category: p.category || "—",
+        Description: p.description || "—",
+        "Proposed Price": p.proposed_price ?? "",
+        "Supplier Price": p.supplier_price ?? "",
+        "Marketplace Price": p.price_per_unit,
+        "Price Status": p.price_status,
+        Unit: p.unit,
+        "Available Quantity": p.available_quantity,
+        "Harvest Schedule": p.harvest_schedule || "—",
+        Status: p.status,
+        Created: formatDate(p.created_at),
+      };
+    });
 
     exportToExcel({
       filename: `Marketplace_Products_${dateStamp}.xlsx`,
@@ -251,7 +329,7 @@ export default function MarketplaceProductsPage() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
-            placeholder="Search product, stall, category, unit..."
+            placeholder="Search product, stall, seller name, phone, category..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9 h-8 text-xs bg-muted/40 border-border"
@@ -280,15 +358,9 @@ export default function MarketplaceProductsPage() {
                 <SelectValue placeholder="Tier" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all" className="text-xs">
-                  All Tiers
-                </SelectItem>
-                <SelectItem value="organic" className="text-xs">
-                  {PRODUCT_TIER_LABELS.organic}
-                </SelectItem>
-                <SelectItem value="verified" className="text-xs">
-                  {PRODUCT_TIER_LABELS.verified}
-                </SelectItem>
+                <SelectItem value="all" className="text-xs">All Tiers</SelectItem>
+                <SelectItem value="organic" className="text-xs">{PRODUCT_TIER_LABELS.organic}</SelectItem>
+                <SelectItem value="verified" className="text-xs">{PRODUCT_TIER_LABELS.verified}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -309,7 +381,7 @@ export default function MarketplaceProductsPage() {
             <TableHeader className="bg-muted/40 text-xs uppercase text-muted-foreground">
               <TableRow>
                 <TableHead className="px-4 py-3 font-medium">Product</TableHead>
-                <TableHead className="px-4 py-3 font-medium">Stall</TableHead>
+                <TableHead className="px-4 py-3 font-medium">Stall / Seller</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Tier</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Price</TableHead>
                 <TableHead className="px-4 py-3 font-medium">Unit</TableHead>
@@ -321,6 +393,7 @@ export default function MarketplaceProductsPage() {
             <TableBody>
               {filteredProducts.map((product) => {
                 const isBusy = busyId === product.id;
+                const stall = stallMap[product.stall_id];
                 return (
                   <TableRow key={product.id} className="hover:bg-muted/20">
                     <TableCell className="px-4 py-3">
@@ -329,9 +402,25 @@ export default function MarketplaceProductsPage() {
                         <div className="text-[11px] text-muted-foreground">{product.category}</div>
                       )}
                     </TableCell>
-                    <TableCell className="px-4 py-3 text-xs text-foreground">
-                      {stallNameMap[product.stall_id] || "—"}
+
+                    {/* Stall name + seller name + phone */}
+                    <TableCell className="px-4 py-3 text-xs">
+                      <div className="font-medium text-foreground">
+                        {stall?.display_name || "—"}
+                      </div>
+                      {stall?.seller_name && (
+                        <div className="text-[11px] text-muted-foreground">{stall.seller_name}</div>
+                      )}
+                      {stall?.seller_phone && (
+                        <div className="text-[11px] font-mono text-emerald-400">{stall.seller_phone}</div>
+                      )}
+                      {stall?.state && (
+                        <div className="text-[11px] text-muted-foreground">
+                          {[stall.lga, stall.state].filter(Boolean).join(", ")}
+                        </div>
+                      )}
                     </TableCell>
+
                     <TableCell className="px-4 py-3">
                       <Badge
                         variant="outline"
@@ -345,6 +434,7 @@ export default function MarketplaceProductsPage() {
                         {PRODUCT_TIER_LABELS[product.tier] || product.tier}
                       </Badge>
                     </TableCell>
+
                     <TableCell className="px-4 py-3 text-xs">
                       {product.supplier_price != null ? (
                         <>
@@ -369,10 +459,12 @@ export default function MarketplaceProductsPage() {
                         </span>
                       )}
                     </TableCell>
+
                     <TableCell className="px-4 py-3 text-xs text-muted-foreground">{product.unit}</TableCell>
                     <TableCell className="px-4 py-3 font-mono text-xs text-foreground">
                       {Number(product.available_quantity) || 0}
                     </TableCell>
+
                     <TableCell className="px-4 py-3">
                       <span
                         className={cn(
@@ -383,6 +475,7 @@ export default function MarketplaceProductsPage() {
                         {product.status.replace(/_/g, " ")}
                       </span>
                     </TableCell>
+
                     <TableCell className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">
                         {isBusy ? (
@@ -438,7 +531,7 @@ export default function MarketplaceProductsPage() {
 
       <PriceReviewDialog
         product={priceProduct}
-        stallName={priceProduct ? stallNameMap[priceProduct.stall_id] : undefined}
+        stall={priceProduct ? stallMap[priceProduct.stall_id] ?? null : null}
         onClose={() => setPriceProduct(null)}
         onDone={async (message) => {
           setPriceProduct(null);
