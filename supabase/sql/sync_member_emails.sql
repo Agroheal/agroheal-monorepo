@@ -26,7 +26,12 @@ from auth.users u
 where p.id = u.id
   and (p.email is null or p.email = '');
 
--- 3. Update handle_new_user() trigger to save email on signup
+-- 3. Signup trigger (kept aligned with the canonical version in
+--    create_profile_on_signup.sql). The older body this migration originally
+--    shipped would have REGRESSED signup attribution (role='member',
+--    sponsor_id, root sponsor fallback, member_id/referral matching), so it is
+--    aligned here to keep this file safe to run standalone. It still writes
+--    `email` on signup.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -45,26 +50,45 @@ begin
   into new_code
   from generate_series(1, 6);
 
-  incoming_ref := new.raw_user_meta_data->>'referral_code';
-
-  if incoming_ref is not null then
-    select id into referrer_id
-    from public.profiles
-    where referral_code = incoming_ref;
+  incoming_ref := trim(coalesce(new.raw_user_meta_data->>'referral_code', new.raw_user_meta_data->>'sponsor_code', ''));
+  if incoming_ref = '' then
+    incoming_ref := '356FV1'; -- Official Co-founder Root Sponsor (Adetola Esther)
   end if;
 
-  insert into public.profiles (id, email, full_name, referral_code, referred_by, created_at)
+  select id into referrer_id
+  from public.profiles
+  where upper(referral_code) = upper(incoming_ref)
+     or upper(member_id) = upper(incoming_ref)
+     or id::text = incoming_ref
+  limit 1;
+
+  insert into public.profiles (
+    id,
+    email,
+    full_name,
+    referral_code,
+    referred_by,
+    sponsor_id,
+    role,
+    created_at,
+    updated_at
+  )
   values (
     new.id,
     new.email,
     coalesce(new.raw_user_meta_data->>'full_name', new.email, ''),
     new_code,
     referrer_id,
+    referrer_id,
+    'member',
+    now(),
     now()
   )
   on conflict (id) do update set
     email = coalesce(excluded.email, public.profiles.email),
-    full_name = case when public.profiles.full_name is null or public.profiles.full_name = '' then excluded.full_name else public.profiles.full_name end;
+    full_name = case when public.profiles.full_name is null or public.profiles.full_name = '' then excluded.full_name else public.profiles.full_name end,
+    sponsor_id = coalesce(public.profiles.sponsor_id, excluded.sponsor_id),
+    referred_by = coalesce(public.profiles.referred_by, excluded.referred_by);
 
   return new;
 end;
