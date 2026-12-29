@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBanner } from "@/components/admin/StatusBanner";
+import { PageHeader } from "@/components/admin/PageHeader";
 import {
   Select,
   SelectContent,
@@ -449,57 +450,52 @@ export default function MarketplaceOrdersPage() {
       <StatusBanner variant="success" message={successMessage} />
       <StatusBanner variant="error" message={errorMessage} />
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-            <ShoppingCart className="w-5 h-5 text-primary" />
-            Marketplace Orders
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            One order per vendor. Deposits, NDC checks, balances, late-payment deductions and payouts.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleRunOverdue}
-            disabled={runningOverdue}
-            title="Apply late-payment deductions and expire unpaid checkouts now"
-            className="gap-1.5 text-xs font-semibold"
-          >
-            <Clock className={cn("w-3.5 h-3.5", runningOverdue && "animate-spin")} />
-            Run late-payment check
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={loadData}
-            disabled={loading}
-            className="gap-1.5 text-xs font-semibold"
-          >
-            <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
-            Refresh
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleExportExcel}
-            disabled={filteredOrders.length === 0}
-            className="gap-1.5 text-xs font-semibold border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-500" /> Export
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={ShoppingCart}
+        title="Marketplace Orders"
+        subtitle="One order per vendor. Deposits, NDC checks, balances, late-payment deductions and payouts."
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleRunOverdue}
+              disabled={runningOverdue}
+              title="Apply late-payment deductions and expire unpaid checkouts now"
+              className="gap-1.5 text-xs font-semibold"
+            >
+              <Clock className={cn("w-3.5 h-3.5", runningOverdue && "animate-spin")} />
+              Run late-payment check
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={loadData}
+              disabled={loading}
+              className="gap-1.5 text-xs font-semibold"
+            >
+              <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
+              Refresh
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportExcel}
+              disabled={filteredOrders.length === 0}
+              className="gap-1.5 text-xs font-semibold border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-emerald-500" /> Export
+            </Button>
+          </>
+        }
+      />
 
       {canManage && <MarginSettingsCard />}
 
-      <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between p-3 rounded-xl bg-card border border-border">
+      <div className="surface flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between p-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
@@ -527,15 +523,15 @@ export default function MarketplaceOrdersPage() {
       </div>
 
       {loading && orders.length === 0 ? (
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card py-16 text-sm text-muted-foreground">
+        <div className="surface flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading marketplace orders...
         </div>
       ) : filteredOrders.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card py-12 text-center text-sm text-muted-foreground">
+        <div className="surface py-12 text-center text-sm text-muted-foreground">
           No marketplace orders match the current filter.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <div className="surface overflow-x-auto">
           <Table>
             <TableHeader className="bg-muted/40 text-xs uppercase text-muted-foreground">
               <TableRow>

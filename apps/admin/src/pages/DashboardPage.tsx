@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Clock,
   Banknote,
+  LayoutDashboard,
 } from "lucide-react";
 import { useAdminMembers } from "@/hooks/useAdminMembers";
 import { useAdminTierFilter, useTierPartitioned } from "@/context/AdminTierContext";
@@ -22,7 +23,6 @@ import { OfflineRegistrationForm } from "@/components/admin/OfflineRegistrationF
 import { VerifyFlwPaymentModal } from "@/components/admin/VerifyFlwPaymentModal";
 import { StatusBanner } from "@/components/admin/StatusBanner";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -107,15 +107,24 @@ export default function DashboardPage() {
       <StatusBanner variant="error" message={errorMessage} />
 
       {/* Top Header & Quick Actions Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-card p-4 rounded-xl border border-border">
-        <div>
-          <h2 className="text-lg font-bold text-foreground">Executive Command Center</h2>
-          <p className="text-xs text-muted-foreground">
-            Platform operations, community enrollment, and treasury control overview.
-          </p>
-        </div>
+      <div className="surface edge-glow relative animate-fade-up overflow-hidden p-5 sm:p-6">
+        <div className="animate-glow pointer-events-none absolute -right-24 -top-28 h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
+        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-3.5">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary/12 ring-1 ring-inset ring-primary/25">
+              <LayoutDashboard className="h-6 w-6 text-primary" />
+            </span>
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
+                Executive Command Center
+              </h2>
+              <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
+                Platform operations, community enrollment, and treasury control overview.
+              </p>
+            </div>
+          </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
           <Button
             size="sm"
             onClick={() => setShowCreditorModal(true)}
@@ -179,11 +188,12 @@ export default function DashboardPage() {
               Payouts &amp; Solvency
             </Link>
           </Button>
+          </div>
         </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
           label="Registered Members"
           value={registeredMembersCount}
@@ -197,6 +207,7 @@ export default function DashboardPage() {
               : `${members.filter((m) => !m.is_legacy).length} Modern • ${members.filter((m) => m.is_legacy).length} Legacy`
           }
           icon={Users}
+          accent="emerald"
           loading={loading && !serverStats}
         />
         <StatCard
@@ -204,6 +215,7 @@ export default function DashboardPage() {
           value={displayedGreenCards}
           footer={`${Math.max(0, registeredMembersCount - displayedGreenCards)} pending activation`}
           icon={ShieldCheck}
+          accent="sky"
           loading={loading && !serverStats}
         />
         <StatCard
@@ -219,6 +231,7 @@ export default function DashboardPage() {
               : "Active community production farm slots"
           }
           icon={Sprout}
+          accent="violet"
           loading={loading && !serverStats}
         />
         <StatCard
@@ -226,6 +239,7 @@ export default function DashboardPage() {
           value={`₦${(displayedActiveSlots * 5000).toLocaleString()}`}
           footer="₦3,500 Setup • ₦1,000 Sub • ₦500 Support"
           icon={Banknote}
+          accent="amber"
           loading={loading && !serverStats}
         />
         <StatCard
@@ -239,15 +253,16 @@ export default function DashboardPage() {
               : `${paymentLogs.filter((p) => !p.is_legacy).length} Modern • ${paymentLogs.filter((p) => p.is_legacy).length} Legacy`
           }
           icon={CreditCard}
+          accent="rose"
           loading={loading}
         />
       </div>
 
       {/* Financial Structure Summary Card */}
-      <Card className="p-4 border-border bg-card/60">
+      <div className="surface edge-glow relative animate-fade-up overflow-hidden p-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-400 ring-1 ring-inset ring-emerald-500/25 shrink-0">
               <Banknote className="h-5 w-5" />
             </div>
             <div>
@@ -264,30 +279,30 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid grid-cols-3 gap-2 sm:gap-4 text-xs font-mono">
-            <div className="rounded-lg bg-background/60 border border-border/60 p-2.5 text-center">
+            <div className="rounded-xl border border-border/60 bg-background/50 p-2.5 text-center transition-colors hover:border-border">
               <span className="block text-[10px] font-sans text-muted-foreground uppercase font-semibold">Farm Setup / Capital</span>
               <span className="font-bold text-foreground text-xs sm:text-sm">₦3,500</span>
               <span className="block text-[10px] font-sans text-emerald-400 font-medium">70% Allocation</span>
             </div>
-            <div className="rounded-lg bg-background/60 border border-border/60 p-2.5 text-center">
+            <div className="rounded-xl border border-border/60 bg-background/50 p-2.5 text-center transition-colors hover:border-border">
               <span className="block text-[10px] font-sans text-muted-foreground uppercase font-semibold">Slot Subscription</span>
               <span className="font-bold text-foreground text-xs sm:text-sm">₦1,000</span>
               <span className="block text-[10px] font-sans text-blue-400 font-medium">20% Allocation</span>
             </div>
-            <div className="rounded-lg bg-background/60 border border-border/60 p-2.5 text-center">
+            <div className="rounded-xl border border-border/60 bg-background/50 p-2.5 text-center transition-colors hover:border-border">
               <span className="block text-[10px] font-sans text-muted-foreground uppercase font-semibold">Support &amp; Commission</span>
               <span className="font-bold text-foreground text-xs sm:text-sm">₦500</span>
               <span className="block text-[10px] font-sans text-amber-400 font-medium">10% Allocation</span>
             </div>
           </div>
         </div>
-      </Card>
+      </div>
 
       {/* Treasury, Solvency & Corporate Revenue Quick Command Card */}
-      <Card className="p-4 border-border bg-card/60">
+      <div className="surface edge-glow relative animate-fade-up overflow-hidden p-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/12 text-primary ring-1 ring-inset ring-primary/25 shrink-0">
               <Landmark className="h-5 w-5" />
             </div>
             <div>
@@ -324,11 +339,13 @@ export default function DashboardPage() {
             </Button>
           </div>
         </div>
-      </Card>
-      <Card className="p-4 border-border">
+      </div>
+      <div className="surface animate-fade-up overflow-hidden p-4">
         <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-muted-foreground" />
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/12 text-primary ring-1 ring-inset ring-primary/25">
+              <Clock className="w-4 h-4" />
+            </span>
             <h3 className="text-sm font-semibold text-foreground">Recent Member Enrollments</h3>
           </div>
           <Button asChild variant="ghost" size="sm" className="text-xs h-7 gap-1 text-primary">
@@ -413,7 +430,7 @@ export default function DashboardPage() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </div>
 
       {/* Modal: Quick Slot Creditor */}
       <Dialog open={showCreditorModal} onOpenChange={setShowCreditorModal}>
