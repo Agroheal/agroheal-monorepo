@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, Loader2 } from "lucide-react";
+import { CheckCircle2, ClipboardList, Loader2, XCircle } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { showToast } from "@/components/ui/ToastComponent";
 import type { NdcApplication } from "@shared";
 import { useNdc } from "./NdcContext";
 
@@ -33,6 +35,7 @@ export default function NdcApplications() {
   const [applications, setApplications] = useState<NdcApplication[]>([]);
   const [labels, setLabels] = useState<Record<string, ApplicantLabel>>({});
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!selectedCentre) return;
@@ -68,6 +71,42 @@ export default function NdcApplications() {
     load();
   }, [load]);
 
+  // Approve / reject a pending application. The headquarters the applicant
+  // registered under decides; platform admins keep an override.
+  const review = async (app: NdcApplication, decision: "approved" | "rejected") => {
+    const confirmed = window.confirm(
+      decision === "approved"
+        ? `Approve "${app.proposed_name}"? A login for ${app.applicant_email ?? "the applicant"} will be created and they can sign in.`
+        : `Reject "${app.proposed_name}"? The applicant will not be able to sign in.`,
+    );
+    if (!confirmed) return;
+
+    setBusyId(app.id);
+    try {
+      const { data, error } = await supabase.rpc("ndc_review_application", {
+        p_application_id: app.id,
+        p_decision: decision,
+        p_notes: null,
+      });
+      if (error) throw error;
+      if (!(data as any)?.success) throw new Error((data as any)?.message || "Action failed");
+
+      showToast({
+        title: decision === "approved" ? "Application approved" : "Application rejected",
+        description:
+          decision === "approved"
+            ? "The centre is now active and the operator can sign in."
+            : "The applicant will not be able to sign in.",
+        variant: "success",
+      });
+      await load();
+    } catch (err: any) {
+      showToast({ title: "Could not review application", description: err?.message, variant: "error" });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   if (!isHeadquarters) {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-white p-10 text-center">
@@ -94,7 +133,7 @@ export default function NdcApplications() {
         <h1 className="text-xl font-bold tracking-tight text-gray-900">Applications</h1>
         <p className="text-sm text-gray-500">
           People who applied to register a centre under {selectedCentre?.name ?? "this headquarters"}.
-          These are reviewed by the platform administrators.
+          Approve or reject each one — approving creates the applicant's login.
         </p>
       </div>
 
@@ -129,13 +168,42 @@ export default function NdcApplications() {
                     {app.notes && <p className="mt-1 text-xs italic text-gray-500">“{app.notes}”</p>}
                     <p className="mt-1 text-xs text-gray-400">
                       {app.status === "pending"
-                        ? "Awaiting platform admin review."
+                        ? "Awaiting your review."
                         : `Reviewed ${formatDate(app.reviewed_at ?? app.updated_at)}`}
                     </p>
                   </div>
-                  <Badge variant="outline" className={STATUS_BADGE[app.status]}>
-                    {STATUS_LABEL[app.status]}
-                  </Badge>
+                  <div className="flex flex-col items-end gap-2">
+                    <Badge variant="outline" className={STATUS_BADGE[app.status]}>
+                      {STATUS_LABEL[app.status]}
+                    </Badge>
+                    {app.status === "pending" && (
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          className="gap-1 bg-emerald-600 hover:bg-emerald-700"
+                          disabled={busyId === app.id}
+                          onClick={() => review(app, "approved")}
+                        >
+                          {busyId === app.id ? (
+                            <Loader2 className="animate-spin" />
+                          ) : (
+                            <CheckCircle2 />
+                          )}
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1 text-red-600"
+                          disabled={busyId === app.id}
+                          onClick={() => review(app, "rejected")}
+                        >
+                          <XCircle />
+                          Reject
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             );

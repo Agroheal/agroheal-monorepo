@@ -129,6 +129,7 @@ const getNavGroups = (isLegacy = false): NavGroup[] => [
       { label: "Become a Producer", path: "/dashboard/marketplace/become-producer" },
       { label: "My Stall", path: "/dashboard/marketplace/my-stall" },
       { label: "NDC Portal", path: "/ndc" },
+      { label: "Become an NDC", path: "/become-ndc" },
     ],
   },
   {
@@ -759,6 +760,7 @@ const DashboardLayout = () => {
         : "/dashboard/marketplace/my-stall",
     );
     if (!mktRoles.isNdcOperator) hidden.add("/ndc");
+    if (mktRoles.isNdcOperator) hidden.add("/become-ndc");
     return hidden;
   }, [mktRoles]);
 
