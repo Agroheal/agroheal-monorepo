@@ -76,6 +76,23 @@ export function OrderCard({
 
       {children && <div className="mt-3 space-y-3">{children}</div>}
 
+      {(order.dispatched_at || order.ndc_inspected_at) && (
+        <div className="mt-3 grid gap-2 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 sm:grid-cols-2">
+          {order.dispatched_at && (
+            <p>
+              <span className="text-gray-400">Dropped by vendor:</span>{" "}
+              <span className="font-medium text-gray-800">{formatDateTime(order.dispatched_at)}</span>
+            </p>
+          )}
+          {order.ndc_inspected_at && (
+            <p>
+              <span className="text-gray-400">Checked by NDC:</span>{" "}
+              <span className="font-medium text-gray-800">{formatDateTime(order.ndc_inspected_at)}</span>
+            </p>
+          )}
+        </div>
+      )}
+
       {showTimeline && order.events && order.events.length > 0 && (
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer select-none font-medium text-gray-600">

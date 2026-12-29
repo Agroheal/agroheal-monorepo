@@ -14,7 +14,7 @@ import { getBalanceDue, MARKETPLACE_BALANCE_WINDOW_HOURS } from "@shared";
 import { useNdc } from "./NdcContext";
 
 const FILTERS: { value: string; label: string; match: (o: MarketplaceOrderWithItems) => boolean }[] = [
-  { value: "verify", label: "To verify", match: (o) => o.status === "paid" },
+  { value: "verify", label: "To verify", match: (o) => o.status === "paid" || o.status === "dispatched" },
   {
     value: "waiting",
     label: "Awaiting balance",
@@ -232,8 +232,14 @@ export default function NdcOrders() {
               >
                 <BuyerPanel order={o} />
 
-                {o.status === "paid" && (
+                {(o.status === "paid" || o.status === "dispatched") && (
                   <>
+                    {o.status === "dispatched" && o.dispatched_at && (
+                      <p className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+                        Vendor marked these goods as dropped on {formatDateTime(o.dispatched_at)}. Check the
+                        quantity and quality before verifying.
+                      </p>
+                    )}
                     <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3">
                       <label htmlFor={`fee-${o.id}`} className="text-xs font-medium text-amber-800">
                         Delivery fee (added to the buyer's balance)
