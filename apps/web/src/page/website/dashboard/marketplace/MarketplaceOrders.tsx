@@ -23,7 +23,7 @@ const FILTERS: { value: string; label: string; match: (o: MarketplaceOrderWithIt
     label: "Needs action",
     match: (o) => o.status === "delivered" || (o.status === "disputed" && o.replacement_status === "offered"),
   },
-  { value: "progress", label: "In progress", match: (o) => o.status === "paid" || o.status === "disputed" },
+  { value: "progress", label: "In progress", match: (o) => o.status === "paid" || o.status === "dispatched" || o.status === "disputed" },
   { value: "completed", label: "Completed", match: (o) => o.status === "completed" },
   { value: "cancelled", label: "Cancelled", match: (o) => o.status === "cancelled" },
 ];

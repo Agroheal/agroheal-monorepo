@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ClipboardList } from "lucide-react";
+import { ClipboardList, PackageCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -49,6 +49,30 @@ export default function StallOrdersCard({ stallId }: { stallId: string }) {
     }
   };
 
+  const markDropped = async (orderId: string) => {
+    if (
+      !window.confirm(
+        "Mark these goods as dropped? Confirm you have handed them to the NDC. This records the time and lets the NDC check them.",
+      )
+    ) {
+      return;
+    }
+    setBusyId(orderId);
+    try {
+      await apiClient.marketplace.vendorDispatch(orderId);
+      showToast({
+        title: "Marked as dropped",
+        description: "The NDC will now check the goods.",
+        variant: "success",
+      });
+      await fetchStallOrders(stallId);
+    } catch (err: any) {
+      showToast({ title: "Could not mark as dropped", description: err?.message, variant: "error" });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <Card className="rounded-2xl border-gray-200">
       <CardHeader>
@@ -87,6 +111,24 @@ export default function StallOrdersCard({ stallId }: { stallId: string }) {
                 <p className="rounded-lg bg-sky-50 p-2 text-sm text-sky-800">
                   The buyer has paid the 10% deposit (held until the balance is paid). Deliver the goods to{" "}
                   <strong>{o.ndc?.name ?? "the NDC"}</strong>.
+                </p>
+              )}
+
+              {o.status === "paid" && (
+                <Button
+                  size="sm"
+                  className="gap-2 bg-emerald-600 hover:bg-emerald-700"
+                  disabled={busyId === o.id}
+                  onClick={() => markDropped(o.id)}
+                >
+                  <PackageCheck className="h-4 w-4" />
+                  Mark goods as dropped
+                </Button>
+              )}
+
+              {o.status === "dispatched" && (
+                <p className="rounded-lg bg-sky-50 p-2 text-sm text-sky-800">
+                  You marked these goods as dropped. Awaiting the NDC to check them.
                 </p>
               )}
 

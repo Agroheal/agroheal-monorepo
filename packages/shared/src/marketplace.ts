@@ -198,6 +198,8 @@ export interface MarketplaceOrder {
   group_id: string | null;
   /** What the supplier receives (agreed supplier price x quantity). */
   supplier_total: number;
+  /** When the vendor marked the goods as dropped (handed to the NDC). */
+  dispatched_at: string | null;
   ndc_inspected_at: string | null;
   /** When the NDC entered the delivery fee. The balance is only payable after this. */
   delivery_fee_set_at: string | null;
@@ -334,6 +336,8 @@ export function describeOrderStatus(
       return "Awaiting deposit";
     case "paid":
       return order.replacement_status === "accepted" ? "Awaiting replacement delivery" : "Awaiting delivery to NDC";
+    case "dispatched":
+      return "Dropped by vendor – awaiting NDC check";
     case "delivered":
       return "Checked by NDC – balance due";
     case "disputed":

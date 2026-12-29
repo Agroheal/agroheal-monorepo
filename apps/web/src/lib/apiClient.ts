@@ -866,6 +866,10 @@ export const apiClient = {
     vendorReplacement: async (orderId: string, offer: boolean) =>
       marketplaceRpc("marketplace_vendor_replacement", { p_order_id: orderId, p_offer: offer }),
 
+    // Vendor marks the paid order's goods as dropped / handed to the NDC.
+    vendorDispatch: async (orderId: string) =>
+      marketplaceRpc("marketplace_vendor_dispatch", { p_order_id: orderId }),
+
     // ── NDC operator (or admin) ──────────────────────────────────────────────
     // Accepting a delivery also sets the delivery fee; the fee is required before
     // the buyer's balance becomes payable.
