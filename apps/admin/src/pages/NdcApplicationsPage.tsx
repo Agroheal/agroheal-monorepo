@@ -57,14 +57,8 @@ function formatDate(value: string | null): string {
 }
 
 export default function NdcApplicationsPage() {
-  const { canManageNdc, profile } = useAdminAuth();
+  const { canManageNdc } = useAdminAuth();
   const canManage = canManageNdc;
-
-  // A headquarters operator (the member an admin linked to a HQ centre) may
-  // review applications submitted under that headquarters. This mirrors the
-  // ndc_review_application RPC check so the buttons are live for the right
-  // person and stay disabled for everyone else.
-  const [myHqIds, setMyHqIds] = useState<Set<string>>(new Set());
 
   const [applications, setApplications] = useState<NdcApplication[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -92,7 +86,9 @@ export default function NdcApplicationsPage() {
       const rows = (data || []) as NdcApplication[];
       setApplications(rows);
 
-      const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id)));
+      const applicantIds = Array.from(
+        new Set(rows.map((r) => r.applicant_id).filter((id): id is string => Boolean(id))),
+      );
       const hqIds = Array.from(new Set(rows.map((r) => r.headquarters_id)));
       const [profRes, hqRes] = await Promise.all([
         applicantIds.length
@@ -126,26 +122,10 @@ export default function NdcApplicationsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    const uid = profile?.id;
-    if (!uid) return;
-    let cancelled = false;
-    (async () => {
-      const { data } = await supabase
-        .from("ndc_centres")
-        .select("id")
-        .eq("operator_id", uid)
-        .eq("is_headquarters", true);
-      if (!cancelled) {
-        setMyHqIds(new Set(((data as { id: string }[] | null) || []).map((c) => c.id)));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [profile?.id]);
-
-  const canReview = (app: NdcApplication) => canManage || myHqIds.has(app.headquarters_id);
+  // An applicant is either a public applicant (name/email typed in) or, for
+  // older rows, an existing profile.
+  const applicantName = (app: NdcApplication) =>
+    app.applicant_name || (app.applicant_id ? names[app.applicant_id] : "") || "—";
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -155,7 +135,9 @@ export default function NdcApplicationsPage() {
       return (
         a.proposed_name.toLowerCase().includes(term) ||
         (hqNames[a.headquarters_id] ?? "").toLowerCase().includes(term) ||
-        (names[a.applicant_id] ?? "").toLowerCase().includes(term) ||
+        (a.applicant_name ?? "").toLowerCase().includes(term) ||
+        (a.applicant_email ?? "").toLowerCase().includes(term) ||
+        ((a.applicant_id ? names[a.applicant_id] : "") ?? "").toLowerCase().includes(term) ||
         (a.state ?? "").toLowerCase().includes(term)
       );
     });
@@ -171,15 +153,15 @@ export default function NdcApplicationsPage() {
   );
 
   const review = async (app: NdcApplication, decision: "approved" | "rejected") => {
-    if (!canReview(app)) {
-      flash(setErrorMessage, "Only the headquarters operator for this centre, or a platform admin, can review it.");
+    if (!canManage) {
+      flash(setErrorMessage, "Only a platform administrator can review NDC applications.");
       return;
     }
     if (
       !window.confirm(
         decision === "approved"
-          ? `Approve "${app.proposed_name}" under ${hqNames[app.headquarters_id] ?? "this headquarters"}? A new NDC centre will be created.`
-          : `Reject "${app.proposed_name}"?`,
+          ? `Approve "${app.proposed_name}" under ${hqNames[app.headquarters_id] ?? "this headquarters"}? A login for ${app.applicant_email ?? "the applicant"} will be created and they can sign in.`
+          : `Reject "${app.proposed_name}"? The applicant will not be able to sign in.`,
       )
     )
       return;
@@ -215,7 +197,8 @@ export default function NdcApplicationsPage() {
     const dateStamp = new Date().toISOString().split("T")[0];
     const rows = filtered.map((a, idx) => ({
       "S/N": idx + 1,
-      Applicant: names[a.applicant_id] ?? "—",
+      Applicant: applicantName(a),
+      Email: a.applicant_email || "—",
       "Proposed Centre": a.proposed_name,
       Headquarters: hqNames[a.headquarters_id] ?? "—",
       State: a.state || "—",
@@ -244,7 +227,7 @@ export default function NdcApplicationsPage() {
             NDC Applications
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Members applying to register a new NDC under a headquarters.
+            Anyone applying to register a new NDC under a headquarters. Approving creates their login.
           </p>
         </div>
 
@@ -345,7 +328,10 @@ export default function NdcApplicationsPage() {
                       )}
                     </TableCell>
                     <TableCell className="px-4 py-3 text-sm text-foreground">
-                      {names[app.applicant_id] ?? "—"}
+                      <div>{applicantName(app)}</div>
+                      {app.applicant_email && (
+                        <div className="text-[11px] text-muted-foreground">{app.applicant_email}</div>
+                      )}
                     </TableCell>
                     <TableCell className="px-4 py-3 text-sm text-foreground">
                       {hqNames[app.headquarters_id] ?? "—"}
@@ -369,8 +355,8 @@ export default function NdcApplicationsPage() {
                               type="button"
                               size="sm"
                               variant="outline"
-                              disabled={!canReview(app)}
-                              title={!canReview(app) ? "Only this headquarters' operator or NDC staff can review" : undefined}
+                              disabled={!canManage}
+                              title={!canManage ? "Only a platform administrator can review" : undefined}
                               onClick={() => review(app, "approved")}
                               className="h-7 px-2 text-[11px] gap-1 border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
                             >
@@ -380,8 +366,8 @@ export default function NdcApplicationsPage() {
                               type="button"
                               size="sm"
                               variant="outline"
-                              disabled={!canReview(app)}
-                              title={!canReview(app) ? "Only this headquarters' operator or NDC staff can review" : undefined}
+                              disabled={!canManage}
+                              title={!canManage ? "Only a platform administrator can review" : undefined}
                               onClick={() => review(app, "rejected")}
                               className="h-7 px-2 text-[11px] gap-1 border-destructive/30 text-destructive hover:bg-destructive/10"
                             >

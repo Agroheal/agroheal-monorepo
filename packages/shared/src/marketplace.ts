@@ -246,10 +246,15 @@ export interface NdcCentre {
   created_at: string;
 }
 
-/** A member's application to register a new NDC under a headquarters. */
+/** An application to register a new NDC under a headquarters. */
 export interface NdcApplication {
   id: string;
-  applicant_id: string;
+  /** The applicant's login id — null until an admin approves a public application. */
+  applicant_id: string | null;
+  /** Full name typed by a public applicant (before an account exists). */
+  applicant_name: string | null;
+  /** Email typed by a public applicant — becomes their login email on approval. */
+  applicant_email: string | null;
   headquarters_id: string;
   proposed_name: string;
   state: string | null;

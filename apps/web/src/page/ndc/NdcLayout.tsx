@@ -47,7 +47,7 @@ const NdcChrome = () => {
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
           <Link to="/ndc" className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
               <Building2 className="h-5 w-5" />
@@ -64,7 +64,7 @@ const NdcChrome = () => {
                 <select
                   value={selectedCentre?.id ?? ""}
                   onChange={(e) => setSelectedCentre(e.target.value)}
-                  className="h-9 max-w-[160px] appearance-none truncate rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-sm font-medium text-slate-700 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 sm:max-w-[220px]"
+                  className="h-9 max-w-[110px] appearance-none truncate rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-sm font-medium text-slate-700 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 sm:max-w-[220px]"
                 >
                   {centres.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -82,7 +82,7 @@ const NdcChrome = () => {
             <Badge
               variant="outline"
               className={cn(
-                "whitespace-nowrap",
+                "hidden whitespace-nowrap sm:inline-flex",
                 isHeadquarters
                   ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700"
                   : "border-sky-500/40 bg-sky-500/10 text-sky-700",
@@ -94,16 +94,18 @@ const NdcChrome = () => {
 
           <div className="flex-1" />
 
-          <Badge className="whitespace-nowrap border-emerald-500/40 bg-emerald-500/10 text-emerald-700" variant="outline">
+          <Badge className="hidden whitespace-nowrap border-emerald-500/40 bg-emerald-500/10 text-emerald-700 sm:inline-flex" variant="outline">
             {getRoleTitle(profile?.role)}
           </Badge>
           <span className="hidden text-sm text-slate-500 md:block">{profile?.full_name ?? profile?.email}</span>
           <Link
             to="/dashboard"
-            className="hidden items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900 sm:flex"
+            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            title="Back to member dashboard"
           >
             <ChevronLeft className="h-4 w-4" />
-            Dashboard
+            <span className="hidden sm:inline">Dashboard</span>
+            <span className="sm:hidden">Back</span>
           </Link>
           <button
             type="button"
