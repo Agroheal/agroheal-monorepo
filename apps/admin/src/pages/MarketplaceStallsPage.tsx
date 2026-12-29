@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { StatusBanner } from "@/components/admin/StatusBanner";
+import { PageHeader } from "@/components/admin/PageHeader";
 import {
   Table,
   TableBody,
@@ -300,43 +301,38 @@ export default function MarketplaceStallsPage() {
       <StatusBanner variant="success" message={successMessage} />
       <StatusBanner variant="error" message={errorMessage} />
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-            <Store className="w-5 h-5 text-primary" />
-            Marketplace Stalls
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Review and verify producer stalls — individual farmers, LGA group farms &amp; food processors.
-          </p>
-        </div>
+      <PageHeader
+        icon={Store}
+        title="Marketplace Stalls"
+        subtitle="Review and verify producer stalls — individual farmers, LGA group farms & food processors."
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={loadData}
+              disabled={loading}
+              className="gap-1.5 text-xs font-semibold"
+            >
+              <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
+              Refresh
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportExcel}
+              disabled={filteredStalls.length === 0}
+              className="gap-1.5 text-xs font-semibold border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-emerald-500" /> Export
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={loadData}
-            disabled={loading}
-            className="gap-1.5 text-xs font-semibold"
-          >
-            <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
-            Refresh
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleExportExcel}
-            disabled={filteredStalls.length === 0}
-            className="gap-1.5 text-xs font-semibold border-emerald-600/30 text-emerald-500 hover:bg-emerald-500/10"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-500" /> Export
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between p-3 rounded-xl bg-card border border-border">
+      <div className="surface flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between p-3">
         <div className="flex items-center gap-1.5 p-1 rounded-xl bg-muted/60 border border-border/60">
           {STATUS_TABS.map((tab) => {
             const count = tab.value === "all" ? stalls.length : stalls.filter((s) => s.verification_status === tab.value).length;
@@ -370,15 +366,15 @@ export default function MarketplaceStallsPage() {
       </div>
 
       {loading && stalls.length === 0 ? (
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card py-16 text-sm text-muted-foreground">
+        <div className="surface flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading marketplace stalls...
         </div>
       ) : filteredStalls.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card py-12 text-center text-sm text-muted-foreground">
+        <div className="surface py-12 text-center text-sm text-muted-foreground">
           No marketplace stalls match the current filter.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <div className="surface overflow-x-auto">
           <Table>
             <TableHeader className="bg-muted/40 text-xs uppercase text-muted-foreground">
               <TableRow>

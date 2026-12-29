@@ -343,6 +343,28 @@ export const ALL_ROLE_PRIVILEGES: RolePrivilegeDefinition[] = [
 ];
 
 /**
+ * Human-readable label for every role. Used to show an account's role badge
+ * prominently in the member, admin, and NDC consoles.
+ */
+export const ROLE_TITLES: Record<UserRole, string> = {
+  [UserRole.SUPER_ADMIN]: "Super Administrator",
+  [UserRole.ADMIN]: "Administrator",
+  [UserRole.REVIEWER]: "Reviewer / Auditor",
+  [UserRole.COORDINATOR]: "Farm Coordinator",
+  [UserRole.SUPPORT]: "Support Specialist",
+  [UserRole.MARKETPLACE_STAFF]: "Marketplace Staff",
+  [UserRole.NDC_STAFF]: "NDC Staff",
+  [UserRole.MEMBER]: "Member",
+  [UserRole.PRODUCER]: "Producer",
+  [UserRole.NDC_OPERATOR]: "NDC Operator",
+};
+
+/** Returns the display title for a role string (defaults to "Member"). */
+export function getRoleTitle(role?: string | null): string {
+  return ROLE_TITLES[parseUserRole(role)] ?? "Member";
+}
+
+/**
  * Returns role privileges filtered strictly by downward-only visibility:
  * Roles CANNOT see privileges of roles above them, only their own and roles below them.
  */

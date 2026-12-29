@@ -877,12 +877,15 @@ export const apiClient = {
         p_delivery_fee: accept ? deliveryFee ?? null : null,
       }),
 
-    // ── NDC registration (member → headquarters) ─────────────────────────────
-    // A member applies to register a new NDC under a headquarters the admin
-    // created; the headquarters reviews it.
+    // ── NDC registration (public → headquarters) ─────────────────────────────
+    // Anyone can apply to register a new NDC under a headquarters. The email and
+    // password they type become the login they will use once approved.
     submitNdcApplication: async (params: {
       headquartersId: string;
       name: string;
+      applicantName: string;
+      applicantEmail: string;
+      password: string;
       state?: string | null;
       lga?: string | null;
       address?: string | null;
@@ -893,6 +896,9 @@ export const apiClient = {
       marketplaceRpc("ndc_submit_application", {
         p_headquarters_id: params.headquartersId,
         p_name: params.name,
+        p_applicant_name: params.applicantName,
+        p_applicant_email: params.applicantEmail,
+        p_password: params.password,
         p_state: params.state ?? null,
         p_lga: params.lga ?? null,
         p_address: params.address ?? null,
@@ -901,15 +907,12 @@ export const apiClient = {
         p_notes: params.notes ?? null,
       }),
 
-    reviewNdcApplication: async (
-      applicationId: string,
-      decision: "approved" | "rejected",
-      notes?: string,
-    ) =>
-      marketplaceRpc("ndc_review_application", {
-        p_application_id: applicationId,
-        p_decision: decision,
-        p_notes: notes ?? null,
+    // A public applicant checks their own application status with the email and
+    // password they registered with.
+    lookupNdcApplications: async (email: string, password: string) =>
+      marketplaceRpc("ndc_lookup_applications", {
+        p_email: email,
+        p_password: password,
       }),
 
     // Applies the time rules (late deductions, expired checkouts). Takes no

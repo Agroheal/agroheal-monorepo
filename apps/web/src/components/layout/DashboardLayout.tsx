@@ -23,6 +23,7 @@ import {
   PlusCircle,
   ArrowLeft,
   Lock,
+  EllipsisVertical,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { Toaster } from "react-hot-toast";
@@ -128,6 +129,7 @@ const getNavGroups = (isLegacy = false): NavGroup[] => [
       { label: "Become a Producer", path: "/dashboard/marketplace/become-producer" },
       { label: "My Stall", path: "/dashboard/marketplace/my-stall" },
       { label: "NDC Portal", path: "/ndc" },
+      { label: "Become an NDC", path: "/become-ndc" },
     ],
   },
   {
@@ -710,6 +712,7 @@ const DashboardLayout = () => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const { session, profile, hasGreenCard, isAdmin, isSuperAdmin, isCoordinator, role } = useAuth();
 
@@ -757,6 +760,7 @@ const DashboardLayout = () => {
         : "/dashboard/marketplace/my-stall",
     );
     if (!mktRoles.isNdcOperator) hidden.add("/ndc");
+    if (mktRoles.isNdcOperator) hidden.add("/become-ndc");
     return hidden;
   }, [mktRoles]);
 
@@ -766,10 +770,9 @@ const DashboardLayout = () => {
     () =>
       getAccessibleConsoles({
         role,
-        hasMemberData: hasGreenCard,
         isNdcOperator: mktRoles.isNdcOperator,
       }).map((c) => c.key),
-    [role, hasGreenCard, mktRoles.isNdcOperator],
+    [role, mktRoles.isNdcOperator],
   );
   const showAdminSwitch = consoleKeys.includes("admin");
   const showNdcSwitch = consoleKeys.includes("ndc");
@@ -795,12 +798,13 @@ const DashboardLayout = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (howItWorksOpen) setHowItWorksOpen(false);
+        if (mobileActionsOpen) setMobileActionsOpen(false);
         if (mobileSidebarOpen) setMobileSidebarOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mobileSidebarOpen, howItWorksOpen]);
+  }, [mobileSidebarOpen, howItWorksOpen, mobileActionsOpen]);
 
   const handleClose = useCallback(() => {
     setMobileSidebarOpen(false);
@@ -1017,6 +1021,122 @@ const DashboardLayout = () => {
         )}
       </AnimatePresence>
 
+      {/* ── MOBILE QUICK ACTIONS BOTTOM SHEET ── */}
+      <AnimatePresence>
+        {mobileActionsOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="fixed inset-0 bg-black/50 backdrop-blur-xs z-[60] lg:hidden"
+              onClick={() => setMobileActionsOpen(false)}
+            />
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 32, stiffness: 320 }}
+              className="fixed inset-x-0 bottom-0 z-[61] lg:hidden rounded-t-2xl bg-white shadow-2xl pb-[env(safe-area-inset-bottom)]"
+            >
+              <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-gray-200" />
+              <div className="flex items-center justify-between px-5 pt-3 pb-1">
+                <span className="text-sm font-bold text-gray-900">More Actions</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileActionsOpen(false)}
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+                  aria-label="Close menu"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="px-3 pb-4 pt-1 space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionsOpen(false);
+                    setHowItWorksOpen(true);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors"
+                >
+                  <HelpCircle className="w-4 h-4 text-emerald-600" />
+                  How AgroHeal Works
+                </button>
+
+                {showAdminSwitch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.location.href = ADMIN_CONSOLE_URL;
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    Admin Console
+                  </button>
+                )}
+
+                {showNdcSwitch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileActionsOpen(false);
+                      navigate("/ndc");
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors"
+                  >
+                    <Landmark className="w-4 h-4 text-emerald-600" />
+                    NDC Console
+                  </button>
+                )}
+
+                {isLegacy && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const onLegacy = normalizedPath.startsWith("/legacy");
+                      window.location.href = onLegacy
+                        ? "/dashboard"
+                        : "/legacy/group-farm-accounts";
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4 text-emerald-600" />
+                    {normalizedPath.startsWith("/legacy")
+                      ? "Switch to Modern Dashboard"
+                      : "Switch to Legacy Records"}
+                  </button>
+                )}
+
+                <NavLink
+                  to="/dashboard/profile"
+                  onClick={() => setMobileActionsOpen(false)}
+                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors"
+                >
+                  <IdCard className="w-4 h-4 text-emerald-600" />
+                  Profile & Settings
+                </NavLink>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionsOpen(false);
+                    handleLogout();
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold text-red-600 hover:bg-red-50 transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Sign Out
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
       {/* ── MAIN CONTENT AREA ── */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Super Admin Impersonation Sticky Banner */}
@@ -1089,6 +1209,8 @@ const DashboardLayout = () => {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {/* Primary actions — inline on lg+, condensed into the mobile menu below lg */}
+            <div className="hidden items-center gap-2 sm:gap-3 lg:flex">
             {/* Dedicated Legacy / Modern Mode View Switcher (Forces hard reload to align entire data) */}
             {isLegacy && (
               <div className="flex items-center p-0.5 rounded-xl bg-gray-100 border border-gray-200 shadow-2xs">
@@ -1169,7 +1291,18 @@ const DashboardLayout = () => {
               <span className="hidden sm:inline">How It Works</span>
             </button>
 
-            {/* Notification Bell */}
+            {/* Top Bar Text Logout Button */}
+            <button
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-gray-600 hover:text-red-700 hover:bg-red-50 border border-gray-200/80 hover:border-red-200 text-xs font-semibold transition-all cursor-pointer shadow-2xs"
+              title="Sign Out of Member Portal"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout</span>
+            </button>
+            </div>
+
+            {/* Notification Bell — always visible */}
             <NotificationBell />
 
             {/* Desktop User DP Profile Badge */}
@@ -1197,14 +1330,15 @@ const DashboardLayout = () => {
               </div>
             </NavLink>
 
-            {/* Top Bar Text Logout Button */}
+            {/* Mobile overflow actions trigger */}
             <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-gray-600 hover:text-red-700 hover:bg-red-50 border border-gray-200/80 hover:border-red-200 text-xs font-semibold transition-all cursor-pointer shadow-2xs"
-              title="Sign Out of Member Portal"
+              type="button"
+              onClick={() => setMobileActionsOpen(true)}
+              className="lg:hidden inline-flex items-center justify-center p-2 rounded-lg border border-gray-200 hover:bg-gray-100 transition-colors text-gray-700 shrink-0"
+              aria-label="More actions"
+              title="More actions"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Logout</span>
+              <EllipsisVertical className="w-5 h-5" />
             </button>
           </div>
         </header>

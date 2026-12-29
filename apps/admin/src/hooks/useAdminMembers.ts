@@ -195,6 +195,11 @@ export function useAdminMembers() {
       });
 
       const nameById = new Map(mappedMembers.map((m) => [m.id, m.full_name]));
+      const memberById = new Map(mappedMembers.map((m) => [m.id, m]));
+      const memberByEmail = new Map<string, Member>();
+      for (const m of mappedMembers) {
+        if (m.email) memberByEmail.set(m.email.toLowerCase(), m);
+      }
       const membersWithResolvedNames = mappedMembers.map((m) => ({
         ...m,
         raw_referred_by: m.raw_referred_by || m.referred_by,
@@ -210,11 +215,9 @@ export function useAdminMembers() {
 
       // 1. Live checkout transactions (Paystack, Monnify, Bank Transfer)
       transactions.forEach((tx) => {
-        const member = mappedMembers.find(
-          (m) =>
-            m.id === tx.user_id ||
-            (tx.email && m.email.toLowerCase() === tx.email.toLowerCase())
-        );
+        const member =
+          (tx.user_id ? memberById.get(tx.user_id) : undefined) ||
+          (tx.email ? memberByEmail.get(tx.email.toLowerCase()) : undefined);
         const amt = Number(tx.amount) || 0;
         const cat = (tx.project_category || "").toLowerCase();
         const ref = (tx.transaction_ref || tx.payment_reference || "").toLowerCase();
@@ -254,7 +257,7 @@ export function useAdminMembers() {
 
       // 2. Slot subscriptions
       slots.forEach((s) => {
-        const member = mappedMembers.find((m) => m.id === s.user_id);
+        const member = memberById.get(s.user_id);
         const slotKey = s.id || `SLOT-${Math.random().toString(36).slice(2, 6)}`;
         if (!seenLogKeys.has(slotKey)) {
           seenLogKeys.add(slotKey);
@@ -274,7 +277,7 @@ export function useAdminMembers() {
 
       // 3. Historical other_payments
       otherPayments.forEach((p) => {
-        const member = mappedMembers.find((m) => m.id === p.user_id);
+        const member = memberById.get(p.user_id);
         const payKey = p.id || `PAY-${Math.random().toString(36).slice(2, 6)}`;
         if (!seenLogKeys.has(payKey)) {
           seenLogKeys.add(payKey);

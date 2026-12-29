@@ -6,12 +6,7 @@
  * admin console, an operator sees a switch to the NDC console, etc. The tab is
  * only shown when the account holds more than one console.
  */
-import {
-  UserRole,
-  parseUserRole,
-  canAccessAdminPortal,
-  isNdcOperator as isNdcOperatorRole,
-} from "./roles";
+import { canAccessAdminPortal, isNdcOperator as isNdcOperatorRole } from "./roles";
 
 export type ConsoleKey = "member" | "admin" | "ndc";
 
@@ -23,8 +18,6 @@ export interface ConsoleOption {
 export interface ConsoleAccessParams {
   role?: string | null;
   email?: string | null;
-  /** True when the account also holds member data (e.g. owns a Green Card). */
-  hasMemberData?: boolean;
   /** True when the account is linked as the operator of an NDC centre. */
   isNdcOperator?: boolean;
 }
@@ -32,16 +25,14 @@ export interface ConsoleAccessParams {
 /**
  * Returns every console the account can reach. Callers render a switch tab when
  * more than one console comes back.
+ *
+ * Every signed-in account always has the Member Dashboard (a staff account is
+ * still a member), so a marketplace/NDC staff who also has member data can
+ * always switch back to it.
  */
 export function getAccessibleConsoles(params: ConsoleAccessParams): ConsoleOption[] {
-  const { role, email, hasMemberData = false, isNdcOperator = false } = params;
-  const parsed = parseUserRole(role);
+  const { role, email, isNdcOperator = false } = params;
   const isStaff = canAccessAdminPortal(role, email);
-
-  const memberLike =
-    parsed === UserRole.MEMBER ||
-    parsed === UserRole.PRODUCER ||
-    parsed === UserRole.NDC_OPERATOR;
 
   const consoles: ConsoleOption[] = [];
 
@@ -55,9 +46,7 @@ export function getAccessibleConsoles(params: ConsoleAccessParams): ConsoleOptio
     consoles.push({ key: "ndc", label: "NDC Console" });
   }
 
-  if (memberLike || !isStaff || hasMemberData) {
-    consoles.push({ key: "member", label: "Member Dashboard" });
-  }
+  consoles.push({ key: "member", label: "Member Dashboard" });
 
   return consoles;
 }
