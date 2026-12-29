@@ -245,10 +245,43 @@ export const useMarketplaceStore = create<MarketplaceState>()(
 
   saveProduct: async (payload) => {
     try {
+      // ── Slug deduplication ─────────────────────────────────────────────────
+      // The slug must be unique within a stall. When creating a product (or
+      // editing one whose name changed), look up all existing slugs for this
+      // stall and append a numeric suffix (-2, -3, …) until we find a free one.
+      const baseSlug = payload.slug ?? "";
+      let uniqueSlug = baseSlug;
+
+      if (baseSlug) {
+        // Fetch every slug in this stall that starts with the base slug, then
+        // find a free candidate locally — avoids a round-trip per suffix.
+        const { data: existing } = await supabase
+          .from("marketplace_products")
+          .select("id, slug")
+          .eq("stall_id", payload.stall_id)
+          .like("slug", `${baseSlug}%`);
+
+        if (existing && existing.length > 0) {
+          // Build a set of taken slugs, excluding the product being edited so
+          // renaming to its own slug is always allowed.
+          const taken = new Set(
+            existing
+              .filter((r) => r.id !== payload.id)
+              .map((r) => r.slug as string),
+          );
+
+          if (taken.has(uniqueSlug)) {
+            let counter = 2;
+            while (taken.has(`${baseSlug}-${counter}`)) counter++;
+            uniqueSlug = `${baseSlug}-${counter}`;
+          }
+        }
+      }
+
       const clean = {
         stall_id: payload.stall_id,
         name: payload.name ?? "",
-        slug: payload.slug ?? "",
+        slug: uniqueSlug,
         description: payload.description ?? null,
         category: payload.category ?? null,
         tier: payload.tier ?? "verified",
