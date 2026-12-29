@@ -8,6 +8,7 @@ import {
   Archive,
   ArchiveRestore,
   Tag,
+  Eye,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -18,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatusBanner } from "@/components/admin/StatusBanner";
 import { PageHeader } from "@/components/admin/PageHeader";
 import PriceReviewDialog from "@/components/admin/PriceReviewDialog";
+import ProductDetailDialog from "@/components/admin/ProductDetailDialog";
 import {
   Select,
   SelectContent,
@@ -96,6 +98,7 @@ export default function MarketplaceProductsPage() {
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [priceProduct, setPriceProduct] = useState<MarketplaceProduct | null>(null);
+  const [viewProduct, setViewProduct] = useState<MarketplaceProduct | null>(null);
   const [priceFilter, setPriceFilter] = useState<"all" | "pending">("all");
 
   const flash = (fn: (v: string) => void, text: string) => {
@@ -486,6 +489,15 @@ export default function MarketplaceProductsPage() {
                               type="button"
                               size="sm"
                               variant="outline"
+                              onClick={() => setViewProduct(product)}
+                              className="h-7 px-2 text-[11px] gap-1"
+                            >
+                              <Eye className="w-3 h-3" /> View
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
                               disabled={!canManage}
                               onClick={() => setPriceProduct(product)}
                               className="h-7 px-2 text-[11px] gap-1"
@@ -531,13 +543,19 @@ export default function MarketplaceProductsPage() {
 
       <PriceReviewDialog
         product={priceProduct}
-        stall={priceProduct ? stallMap[priceProduct.stall_id] ?? null : null}
+        stallName={priceProduct ? stallMap[priceProduct.stall_id]?.display_name : undefined}
         onClose={() => setPriceProduct(null)}
         onDone={async (message) => {
           setPriceProduct(null);
           flash(setSuccessMessage, message);
           await loadData();
         }}
+      />
+
+      <ProductDetailDialog
+        product={viewProduct}
+        stall={viewProduct ? stallMap[viewProduct.stall_id] ?? null : null}
+        onClose={() => setViewProduct(null)}
       />
     </div>
   );
