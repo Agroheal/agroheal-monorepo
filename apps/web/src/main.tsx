@@ -8,6 +8,12 @@ import { AutoUpdateWatcher } from "./components/common/AutoUpdateWatcher";
 import { apiClient } from "./lib/apiClient";
 import "./index.css";
 
+if ("serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/service-worker.js").catch((error) => {
+    console.error("[AgroHeal] Service worker registration failed:", error);
+  });
+}
+
 // Warm up the Express backend on boot (fire-and-forget). The backend sleeps on
 // idle (Render free tier), so the first user request otherwise pays a ~30s cold
 // start. Pinging /health here wakes it while the user is still reading the page.

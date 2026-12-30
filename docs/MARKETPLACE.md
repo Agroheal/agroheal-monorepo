@@ -359,3 +359,33 @@ With the test project wired up (8.1), run the full loop and confirm each checkpo
 
 > Ledger sanity per `AGENTS.md` §8: use the deterministic `reference_id`s (not `COUNT(*)`) to
 > verify exactly one HOLD per order, one RELEASE **or** one REFUND per order.
+
+### 8.3 Marketplace push notifications
+
+The web app already has a PWA manifest. The service worker adds Web Push support, and the member
+dashboard asks signed-in users to enable marketplace notifications. Notifications are sent to the
+other parties on an order when a new marketplace order-timeline event is recorded. The current
+marketplace has order updates, not buyer/vendor chat.
+
+Before deploying:
+
+1. Generate a VAPID key pair with `npx web-push generate-vapid-keys`.
+2. Set `VITE_VAPID_PUBLIC_KEY` to the public key for the web build.
+3. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` on the Supabase project for
+   the `marketplace-push-notification` Edge Function. `VAPID_SUBJECT` should be a valid `mailto:`
+   contact or HTTPS URL.
+4. In the Supabase SQL Editor, store the project URL and service-role key in Vault using secret
+   names `marketplace_push_supabase_url` and `marketplace_push_service_role_key`:
+
+   ```sql
+   select vault.create_secret('https://<project-ref>.supabase.co', 'marketplace_push_supabase_url');
+   select vault.create_secret('<service-role-key>', 'marketplace_push_service_role_key');
+   ```
+
+   Replace the placeholders locally; do not commit real values.
+5. Apply [`supabase/sql/marketplace_push_notifications.sql`](../supabase/sql/marketplace_push_notifications.sql)
+   and deploy `marketplace-push-notification` to the same Supabase project.
+
+The subscription table is user-scoped with RLS. The database trigger sends only the event ID to
+the Edge Function; the function resolves the order parties server-side, excludes the event actor,
+and removes expired browser subscriptions.
