@@ -37,6 +37,7 @@ import { CutoverCountdownBanner } from "@/components/common/CutoverCountdownBann
 import EmailVerificationBanner from "@/components/dashboard/EmailVerificationBanner";
 import { InstalmentTrackerWidget } from "@/components/dashboard/InstalmentTrackerWidget";
 import { InstalmentReminderModal } from "@/components/dashboard/InstalmentReminderModal";
+import { MarketplacePushPrompt } from "@/components/marketplace/MarketplacePushPrompt";
 
 const normalizePath = (path: string) => path.replace(/\/+$/, "") || "/";
 
@@ -898,6 +899,7 @@ const DashboardLayout = () => {
 
   return (
     <div className="flex h-screen h-[100dvh] w-full bg-gray-50 overflow-hidden fixed inset-0">
+      <MarketplacePushPrompt userId={userId} />
       {/* ── DESKTOP SIDEBAR — collapsible on lg+ (w-20 collapsed vs w-64/72 expanded, zero scrollbar) ── */}
       <aside className={`hidden lg:flex flex-col ${desktopSidebarCollapsed ? "w-20" : "w-64 xl:w-72"} bg-[#0c2415] border-r border-emerald-900/60 shadow-xl shrink-0 h-full overflow-hidden transition-all duration-300 ease-in-out`}>
         <SidebarContent

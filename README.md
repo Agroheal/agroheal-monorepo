@@ -19,6 +19,7 @@ A full-featured agriculture education and farm management platform built with Re
 - [Backend & Database](#backend--database)
   - [Supabase Tables](#supabase-tables)
   - [Edge Functions](#edge-functions)
+- [Marketplace Push Notifications](#marketplace-push-notifications)
 - [Payments Integration](#payments-integration)
 - [Third-Party Integrations](#third-party-integrations)
 - [Deployment](#deployment)
@@ -309,6 +310,63 @@ All Edge Functions live in `supabase/functions/` and are deployed to the Supabas
 | `paystack-webhook`         | Paystack webhook (HMAC validated)                   | Handles `charge.success` and `charge.failed` Paystack events for platform subscriptions; also handles `transfer.success` / `transfer.failed` for `withdrawals`.                                                              |
 | `monthly-slot-payment`     | Paystack webhook (references starting with `SLOT_`) | Processes recurring slot payment events; updates `slot_subscriptions`, inserts `subscription_payments`.                                                                                                                      |
 | `process-monthly-payments` | Scheduled / cron invocation                         | Suspends overdue `slot_subscriptions` where the renewal date has passed without payment.                                                                                                                                     |
+
+---
+
+## Marketplace Push Notifications
+
+The app has a PWA manifest and service worker. After signing in, users can opt in to browser
+notifications for updates to their marketplace orders. Pushes are triggered by new marketplace
+order-timeline events and sent to the other people on that order. The marketplace currently has
+order updates, not buyer/vendor chat.
+
+The browser's Web Push service displays the notification. Supabase stores each user's device
+subscription and uses a database trigger plus the `marketplace-push-notification` Edge Function to
+send it. Each subscription is a small record; no notification images or message attachments are
+stored.
+
+### Enable delivery on a Supabase project
+
+1. Generate a VAPID key pair:
+
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+
+2. Set `VITE_VAPID_PUBLIC_KEY` to the public key in the web app's build environment.
+3. Configure the Edge Function secrets:
+
+   ```bash
+   supabase secrets set \
+     VAPID_PUBLIC_KEY="<public-key>" \
+     VAPID_PRIVATE_KEY="<private-key>" \
+     VAPID_SUBJECT="mailto:<contact-email>"
+   ```
+
+4. In the Supabase SQL Editor, store the project URL and service-role key in Vault:
+
+   ```sql
+   select vault.create_secret(
+     'https://<project-ref>.supabase.co',
+     'marketplace_push_supabase_url'
+   );
+   select vault.create_secret(
+     '<service-role-key>',
+     'marketplace_push_service_role_key'
+   );
+   ```
+
+5. Apply `supabase/sql/marketplace_push_notifications.sql`, then deploy:
+
+   ```bash
+   supabase functions deploy marketplace-push-notification
+   ```
+
+Keep the VAPID private key and service-role key in Supabase secrets/Vault only; never commit them.
+The migration and secrets must be configured on the same Supabase project as the marketplace.
+Browser and operating-system support varies; some platforms require installing the PWA before
+allowing push notifications. See [the marketplace guide](docs/MARKETPLACE.md#83-marketplace-push-notifications)
+for implementation details.
 
 ---
 
